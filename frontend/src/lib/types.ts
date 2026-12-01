@@ -7,7 +7,7 @@ export interface ActiveUserSession {
   profile: Patient | Doctor | AmbulanceDriver;
 }
 
-export const AUTH_STORAGE_KEY = "caresync_active_user";
+export const AUTH_STORAGE_KEY = "caresync_user";
 
 export type AppSection =
   | "dashboard"
@@ -54,6 +54,7 @@ export interface Doctor {
   languages: string[];
   consultation_fee_inr: number;
   availability_status: "Online" | "In-Consultation" | "Offline";
+  is_online?: boolean;
   rating: number;
   experience_years: number;
   accepted_schemes: string[];
@@ -142,6 +143,9 @@ export interface SOSAlert {
   id: number;
   patient_id: number;
   driver_id?: number | null;
+  driver_name?: string | null;
+  driver_vehicle?: string | null;
+  driver_phone?: string | null;
   patient_name: string;
   patient_phone: string;
   blood_group: string;

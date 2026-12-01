@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Ambulance,
@@ -8,12 +8,15 @@ import {
   Clock,
   Database,
   Droplets,
+  ExternalLink,
   MapPin,
   Navigation,
   PhoneCall,
   Plus,
   RefreshCw,
   ShieldAlert,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { AmbulanceDriver, SOSAlert } from "@/lib/types";
@@ -37,11 +40,58 @@ export function DriverDashboard({
 }: DriverDashboardProps) {
   const currentDriver = drivers.find((d) => d.id === selectedDriverId) || drivers[0] || null;
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const lastActiveCountRef = useRef<number>(
+    sosAlerts.filter((s) => s.status === "Active").length
+  );
+
+  useEffect(() => {
+    const activeCount = sosAlerts.filter((s) => s.status === "Active").length;
+    if (soundEnabled && activeCount > lastActiveCountRef.current) {
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(880, ctx.currentTime);
+          osc.frequency.setValueAtTime(660, ctx.currentTime + 0.15);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.45);
+        }
+      } catch {
+        // Ignore audio context autoplay restrictions
+      }
+    }
+    lastActiveCountRef.current = activeCount;
+  }, [sosAlerts, soundEnabled]);
 
   async function handleDutyChange(status: AmbulanceDriver["duty_status"]) {
     if (!currentDriver) return;
     await api.updateDriverStatus(currentDriver.id, status);
     await onRefresh();
+  }
+
+  async function handleAcceptAndDispatch(sosId: number) {
+    if (!currentDriver) return;
+    setUpdatingId(sosId);
+    try {
+      await api.acceptSOS(sosId, {
+        driver_id: currentDriver.id,
+        driver_name: currentDriver.name,
+        vehicle_number: currentDriver.vehicle_number,
+      });
+      await onRefresh();
+    } finally {
+      setUpdatingId(null);
+    }
   }
 
   async function handleSOSAction(sosId: number, status: SOSAlert["status"]) {
@@ -156,6 +206,25 @@ export function DriverDashboard({
       </section>
 
       <section className="space-y-4">
+        {sosAlerts.some((s) => s.status === "Active") && (
+          <div className="rounded-2xl bg-[#DC2626] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-md animate-pulse">
+            <div className="flex items-center gap-2.5 text-sm font-extrabold">
+              <ShieldAlert className="w-5 h-5 shrink-0" />
+              <span>
+                INCOMING EMERGENCY SOS: {sosAlerts.filter((s) => s.status === "Active").length} patient(s) requesting immediate ambulance dispatch!
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((v) => !v)}
+              className="px-3 py-1.5 rounded-xl bg-red-800/80 hover:bg-red-900 text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+              <span>{soundEnabled ? "Chime On" : "Muted"}</span>
+            </button>
+          </div>
+        )}
+
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-[#DC2626]" />
@@ -228,14 +297,22 @@ export function DriverDashboard({
                   </div>
 
                   <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-2">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-[#0F172A] flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-[#DC2626]" />
                         {sos.location_label}
                       </span>
-                      <span className="text-xs font-mono text-[#334155] tabular-nums">
-                        {sos.lat.toFixed(4)}°N, {sos.lng.toFixed(4)}°E
-                      </span>
+                      <a
+                        href={`https://www.google.com/maps?q=${sos.lat},${sos.lng}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#0284C7] hover:underline tabular-nums"
+                      >
+                        <span>
+                          {sos.lat.toFixed(4)}°N, {sos.lng.toFixed(4)}°E
+                        </span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
                     </div>
 
                     <div className="relative h-28 rounded-lg bg-gradient-to-br from-teal-50 via-white to-sky-50 border border-[#E2E8F0] overflow-hidden flex items-center justify-between px-6">
@@ -300,11 +377,11 @@ export function DriverDashboard({
                       <button
                         type="button"
                         disabled={updatingId === sos.id}
-                        onClick={() => handleSOSAction(sos.id, "Dispatched")}
-                        className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-xs"
+                        onClick={() => handleAcceptAndDispatch(sos.id)}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-3 px-4 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm"
                       >
                         <Navigation className="w-4 h-4" />
-                        <span>Accept & Navigate</span>
+                        <span>Accept & Dispatch</span>
                       </button>
                     )}
 

@@ -301,3 +301,28 @@ def test_auth_enter_role_upsert():
         assert a1.status_code == 200
         assert a1.json()["role"] == "driver"
         assert a1.json()["profile"]["vehicle_number"] == "KA-01-AB-1234"
+
+        # Verify /api/sos/trigger, /api/sos/active, and /api/sos/{id}/accept
+        trig = client.post(
+            "/api/sos/trigger",
+            json={
+                "patient_id": p1.json()["id"],
+                "patient_name": "Jitthen",
+                "blood_group": "O+",
+                "lat": 12.9784,
+                "lng": 77.6408,
+            },
+        )
+        assert trig.status_code == 200
+        sid = trig.json()["id"]
+        active_list = client.get("/api/sos/active").json()
+        assert any(s["id"] == sid for s in active_list)
+
+        acc = client.post(
+            f"/api/sos/{sid}/accept",
+            json={"driver_id": a1.json()["id"]},
+        )
+        assert acc.status_code == 200
+        assert acc.json()["status"] == "Dispatched"
+        assert acc.json()["driver_name"] == "Ravi Kumar"
+        assert acc.json()["driver_vehicle"] == "KA-01-AB-1234"

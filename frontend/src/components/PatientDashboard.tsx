@@ -44,6 +44,7 @@ interface PatientDashboardProps {
   onOpenAISymptoms: () => void;
   onOpenSOS: () => void;
   onOrderFromPrescription: (rx: Prescription) => void;
+  onJoinVideoCall: (appt: Appointment) => void;
   onOpenDataManager: (tab?: "reset" | "add", role?: "patient" | "doctor" | "driver") => void;
 }
 
@@ -62,6 +63,7 @@ export function PatientDashboard({
   onOpenAISymptoms,
   onOpenSOS,
   onOrderFromPrescription,
+  onJoinVideoCall,
   onOpenDataManager,
 }: PatientDashboardProps) {
   const [togglingId, setTogglingId] = useState<number | null>(null);
@@ -174,8 +176,15 @@ export function PatientDashboard({
                 </span>
               </div>
               <p className="text-sm text-[#334155] mt-1">
-                Dispatch Location: {activePatientSOS.location_label} · Unit{" "}
-                <strong className="text-[#0F172A]">KA-01-AG-4012 (ALS Cardiac)</strong>
+                Dispatch Location: {activePatientSOS.location_label} ·{" "}
+                {activePatientSOS.driver_name ? (
+                  <>
+                    Driver: <strong className="text-[#0F172A]">{activePatientSOS.driver_name}</strong> · Vehicle{" "}
+                    <strong className="text-[#0D9488]">{activePatientSOS.driver_vehicle}</strong>
+                  </>
+                ) : (
+                  <strong className="text-[#0F172A]">Broadcasting to nearest Bengaluru Ambulance...</strong>
+                )}
               </p>
             </div>
           </div>
@@ -347,17 +356,28 @@ export function PatientDashboard({
                     </p>
                   </div>
 
-                  <div className="sm:text-right shrink-0 space-y-1.5">
+                  <div className="sm:text-right shrink-0 space-y-2">
                     <div className="flex sm:justify-end items-center gap-1.5 text-xs font-bold text-[#0F172A] tabular-nums">
                       <Clock className="w-3.5 h-3.5 text-[#0D9488]" />
                       <span>
                         {appt.slot_date} · {appt.slot_time}
                       </span>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-white border border-[#E2E8F0] text-[#334155]">
-                      <Video className="w-3 h-3 text-[#0284C7]" />
-                      {appt.consultation_type}
-                    </span>
+                    <div className="flex sm:justify-end items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-white border border-[#E2E8F0] text-[#334155]">
+                        {appt.consultation_type}
+                      </span>
+                      {appt.status !== "Completed" && (
+                        <button
+                          type="button"
+                          onClick={() => onJoinVideoCall(appt)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold shadow-sm"
+                        >
+                          <Video className="w-3.5 h-3.5" />
+                          <span>Join Live Video Call</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}

@@ -250,15 +250,17 @@ export function DoctorDirectory({
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="text-lg font-bold text-[#0F172A]">{doc.name}</h2>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                          doc.availability_status === "Online"
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                          doc.is_online || doc.availability_status === "Online"
                             ? "bg-emerald-50 text-[#10B981] border border-emerald-200"
                             : doc.availability_status === "In-Consultation"
                             ? "bg-sky-50 text-[#0284C7] border border-sky-200"
                             : "bg-slate-100 text-[#334155] border border-[#E2E8F0]"
                         }`}
                       >
-                        {doc.availability_status}
+                        {doc.is_online || doc.availability_status === "Online"
+                          ? "● Online Now"
+                          : doc.availability_status}
                       </span>
                     </div>
                     <p className="text-xs font-semibold text-[#0D9488] mt-0.5">

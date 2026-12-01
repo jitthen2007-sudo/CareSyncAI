@@ -42,6 +42,10 @@ class Doctor(Base):
     accepted_schemes = Column(JSON, default=list)
     slots = Column(JSON, default=list)
 
+    @property
+    def is_online(self) -> bool:
+        return self.availability_status == "Online"
+
 
 class Appointment(Base):
     __tablename__ = "appointments"
@@ -213,3 +217,10 @@ class InsuranceScheme(Base):
     eligibility = Column(String(200), nullable=False)
     benefits = Column(JSON, default=list)
     participating_hospitals = Column(JSON, default=list)
+
+
+class SystemFlag(Base):
+    __tablename__ = "system_flags"
+
+    key = Column(String(80), primary_key=True)
+    value = Column(String(255), nullable=False)

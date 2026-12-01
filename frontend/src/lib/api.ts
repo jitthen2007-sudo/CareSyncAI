@@ -20,10 +20,18 @@ import type {
   VoiceAgentResponse,
 } from "./types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+function getApiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  if (typeof window !== "undefined") {
+    return `${window.location.protocol}//${window.location.hostname}:8000`;
+  }
+  return "http://127.0.0.1:8000";
+}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -186,8 +194,24 @@ export const api = {
     }),
 
   getSOSAlerts: () => request<SOSAlert[]>("/api/sos"),
-  triggerSOS: (payload: { patient_id: number; lat: number; lng: number; location_label: string }) =>
-    request<SOSAlert>("/api/sos", {
+  getActiveSOSAlerts: () => request<SOSAlert[]>("/api/sos/active"),
+  triggerSOS: (payload: {
+    patient_id?: number;
+    patient_name?: string;
+    patient_phone?: string;
+    blood_group?: string;
+    allergies?: string[];
+    chronic_conditions?: string[];
+    lat: number;
+    lng: number;
+    location_label: string;
+  }) =>
+    request<SOSAlert>("/api/sos/trigger", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  acceptSOS: (sosId: number, payload: { driver_id?: number; driver_name?: string; vehicle_number?: string }) =>
+    request<SOSAlert>(`/api/sos/${sosId}/accept`, {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -267,7 +291,7 @@ export const api = {
   explainReportFile: async (file: File): Promise<AIReportExplanation> => {
     const formData = new FormData();
     formData.append("file", file);
-    const res = await fetch(`${API_BASE}/api/ai/explain-report-file`, {
+    const res = await fetch(`${getApiBase()}/api/ai/explain-report-file`, {
       method: "POST",
       body: formData,
     });

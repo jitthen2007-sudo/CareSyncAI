@@ -15,13 +15,19 @@ from .models import (
     PharmacyOrder,
     Prescription,
     SOSAlert,
+    SystemFlag,
 )
 
 
 def seed_database(db: Session, force: bool = False) -> None:
-    """Populate realistic Bengaluru/Karnataka clinical data if database is uninitialized."""
-    if not force and (db.query(Medicine).first() or db.query(Patient).first()):
-        return
+    """Populate realistic Bengaluru/Karnataka clinical data only once on first initialization."""
+    if not force:
+        seeded_flag = db.query(SystemFlag).filter(SystemFlag.key == "initial_seed_done").first()
+        if seeded_flag or db.query(Medicine).first() or db.query(Patient).first():
+            if not seeded_flag:
+                db.merge(SystemFlag(key="initial_seed_done", value="true"))
+                db.commit()
+            return
 
     today = date.today()
     today_str = today.isoformat()
@@ -760,6 +766,7 @@ eGFR: 98 mL/min/1.73m2 (Ref: > 90)"""
         ),
     ]
     db.add_all(schemes)
+    db.merge(SystemFlag(key="initial_seed_done", value="true"))
     db.commit()
 
 
@@ -768,12 +775,13 @@ def reset_database(db: Session, target: str = "all", mode: str = "empty") -> dic
     from sqlalchemy.orm.attributes import flag_modified
 
     if mode == "empty":
+        db.merge(SystemFlag(key="initial_seed_done", value="true"))
         if target in ("all", "activity", "patients"):
-            db.query(Appointment).delete()
+            db.query(PharmacyOrder).delete()
             db.query(Prescription).delete()
+            db.query(Appointment).delete()
             db.query(MedicationReminder).delete()
             db.query(MedicalReport).delete()
-            db.query(PharmacyOrder).delete()
             db.query(SOSAlert).delete()
         if target in ("all", "activity"):
             db.query(BloodRequest).delete()
@@ -783,8 +791,9 @@ def reset_database(db: Session, target: str = "all", mode: str = "empty") -> dic
             for drv in db.query(AmbulanceDriver).all():
                 drv.duty_status = "Available"
         if target in ("all", "doctors"):
-            db.query(Appointment).delete()
+            db.query(PharmacyOrder).delete()
             db.query(Prescription).delete()
+            db.query(Appointment).delete()
             db.query(Doctor).delete()
         if target in ("all", "ambulances"):
             db.query(SOSAlert).delete()
@@ -795,11 +804,11 @@ def reset_database(db: Session, target: str = "all", mode: str = "empty") -> dic
         return {"status": "wiped", "target": target, "mode": mode}
 
     # mode == "default_seed": clean restore of sample Bengaluru clinical dataset
-    db.query(Appointment).delete()
+    db.query(PharmacyOrder).delete()
     db.query(Prescription).delete()
+    db.query(Appointment).delete()
     db.query(MedicationReminder).delete()
     db.query(MedicalReport).delete()
-    db.query(PharmacyOrder).delete()
     db.query(SOSAlert).delete()
     db.query(BloodRequest).delete()
     db.query(Patient).delete()

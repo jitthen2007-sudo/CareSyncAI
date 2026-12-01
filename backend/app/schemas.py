@@ -61,6 +61,7 @@ class DoctorOut(BaseModel):
     languages: List[str]
     consultation_fee_inr: int
     availability_status: str
+    is_online: bool = True
     rating: float
     experience_years: int
     accepted_schemes: List[str]
@@ -253,16 +254,24 @@ class AuthEnterRoleRequest(BaseModel):
 
 
 class SOSCreate(BaseModel):
-    patient_id: int = 1
+    patient_id: Optional[int] = 1
+    patient_name: Optional[str] = None
+    patient_phone: Optional[str] = None
+    blood_group: Optional[str] = None
+    allergies: Optional[List[str]] = None
+    chronic_conditions: Optional[List[str]] = None
     lat: float = 12.9784
     lng: float = 77.6408
-    location_label: str = "100 Feet Road, Indiranagar, Bengaluru"
+    location_label: str = "Bengaluru Live GPS"
 
 
 class SOSOut(BaseModel):
     id: int
     patient_id: int
     driver_id: Optional[int]
+    driver_name: Optional[str] = None
+    driver_vehicle: Optional[str] = None
+    driver_phone: Optional[str] = None
     patient_name: str
     patient_phone: str
     blood_group: str
@@ -282,6 +291,12 @@ class SOSOut(BaseModel):
 class SOSActionUpdate(BaseModel):
     driver_id: int = 1
     status: str = Field(..., pattern="^(Active|Dispatched|Arrived|Resolved)$")
+
+
+class SOSAcceptRequest(BaseModel):
+    driver_id: Optional[int] = None
+    driver_name: Optional[str] = None
+    vehicle_number: Optional[str] = None
 
 
 class MedicineOut(BaseModel):

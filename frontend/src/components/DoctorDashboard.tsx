@@ -29,6 +29,7 @@ interface DoctorDashboardProps {
   appointments: Appointment[];
   medicines: Medicine[];
   onRefresh: () => Promise<void>;
+  onJoinVideoCall: (appt: Appointment) => void;
   onOpenDataManager: (tab?: "reset" | "add", role?: "patient" | "doctor" | "driver") => void;
 }
 
@@ -39,6 +40,7 @@ export function DoctorDashboard({
   appointments,
   medicines,
   onRefresh,
+  onJoinVideoCall,
   onOpenDataManager,
 }: DoctorDashboardProps) {
   const currentDoctor = doctors.find((d) => d.id === selectedDoctorId) || doctors[0] || null;
@@ -448,15 +450,25 @@ export function DoctorDashboard({
                 </div>
 
                 {!inCall ? (
-                  <button
-                    type="button"
-                    disabled={!activeAppt}
-                    onClick={() => setInCall(true)}
-                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 text-white text-xs font-bold"
-                  >
-                    <Video className="w-4 h-4" />
-                    <span>Start Video Consultation</span>
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={!activeAppt}
+                      onClick={() => activeAppt && onJoinVideoCall(activeAppt)}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 text-white text-xs font-bold shadow"
+                    >
+                      <Video className="w-4 h-4" />
+                      <span>Join Live Video Call (PeerJS)</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!activeAppt}
+                      onClick={() => setInCall(true)}
+                      className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-xs font-semibold border border-slate-700"
+                    >
+                      <span>Test Audio Preview</span>
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"

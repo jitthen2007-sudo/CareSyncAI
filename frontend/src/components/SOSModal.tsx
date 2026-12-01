@@ -66,7 +66,12 @@ export function SOSModal({ open, onClose, patient, onSOSTriggered }: SOSModalPro
     setError("");
     try {
       const alert = await api.triggerSOS({
-        patient_id: patient?.id || 1,
+        patient_id: patient?.id,
+        patient_name: patient?.name,
+        patient_phone: patient?.phone,
+        blood_group: patient?.blood_group || "O+",
+        allergies: patient?.allergies || [],
+        chronic_conditions: patient?.chronic_conditions || [],
         lat: coords.lat,
         lng: coords.lng,
         location_label: coords.label,

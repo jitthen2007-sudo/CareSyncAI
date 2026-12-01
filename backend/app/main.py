@@ -60,6 +60,7 @@ from .schemas import (
     PrescriptionCreate,
     PrescriptionOut,
     ReminderOut,
+    SOSAcceptRequest,
     SOSActionUpdate,
     SOSCreate,
     SOSOut,
@@ -141,6 +142,50 @@ def _enrich_appointment(appt: Appointment, db: Session) -> AppointmentOut:
         ai_pre_visit_brief=appt.ai_pre_visit_brief,
         vitals=appt.vitals or {},
         created_at=appt.created_at,
+    )
+
+
+def _enrich_doctor(doc: Doctor) -> DoctorOut:
+    return DoctorOut(
+        id=doc.id,
+        name=doc.name,
+        specialty=doc.specialty,
+        qualifications=doc.qualifications,
+        registration_number=doc.registration_number,
+        hospital_name=doc.hospital_name,
+        locality=doc.locality,
+        languages=doc.languages or [],
+        consultation_fee_inr=doc.consultation_fee_inr,
+        availability_status=doc.availability_status,
+        is_online=(doc.availability_status == "Online"),
+        rating=doc.rating,
+        experience_years=doc.experience_years,
+        accepted_schemes=doc.accepted_schemes or [],
+        slots=doc.slots or [],
+    )
+
+
+def _enrich_sos(sos: SOSAlert, db: Session) -> SOSOut:
+    driver = db.query(AmbulanceDriver).filter(AmbulanceDriver.id == sos.driver_id).first() if sos.driver_id else None
+    return SOSOut(
+        id=sos.id,
+        patient_id=sos.patient_id,
+        driver_id=sos.driver_id,
+        driver_name=driver.name if driver else None,
+        driver_vehicle=driver.vehicle_number if driver else None,
+        driver_phone=driver.phone if driver else None,
+        patient_name=sos.patient_name,
+        patient_phone=sos.patient_phone,
+        blood_group=sos.blood_group,
+        allergies=sos.allergies or [],
+        chronic_conditions=sos.chronic_conditions or [],
+        lat=sos.lat,
+        lng=sos.lng,
+        location_label=sos.location_label,
+        status=sos.status,
+        distance_km=sos.distance_km,
+        eta_minutes=sos.eta_minutes,
+        created_at=sos.created_at,
     )
 
 
@@ -226,8 +271,8 @@ def list_doctors(
     search: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
-    doctors = db.query(Doctor).all()
-    results = []
+    doctors = db.query(Doctor).order_by(Doctor.id.desc()).all()
+    results: List[DoctorOut] = []
     for doc in doctors:
         if specialty and specialty != "All" and doc.specialty.lower() != specialty.lower():
             continue
@@ -246,7 +291,8 @@ def list_doctors(
             hay = f"{doc.name} {doc.specialty} {doc.hospital_name} {doc.locality}".lower()
             if q not in hay:
                 continue
-        results.append(doc)
+        results.append(_enrich_doctor(doc))
+    results.sort(key=lambda d: (0 if d.is_online else 1, -d.id))
     return results
 
 
@@ -423,7 +469,7 @@ def create_prescription(payload: PrescriptionCreate, db: Session = Depends(get_d
 
 @app.get("/api/ambulance/drivers", response_model=List[AmbulanceDriverOut])
 def list_drivers(db: Session = Depends(get_db)):
-    return db.query(AmbulanceDriver).all()
+    return db.query(AmbulanceDriver).order_by(AmbulanceDriver.id.desc()).all()
 
 
 @app.post("/api/ambulances", response_model=AmbulanceDriverOut)
@@ -643,28 +689,51 @@ def update_driver_status(driver_id: int, payload: DriverStatusUpdate, db: Sessio
 
 @app.get("/api/sos", response_model=List[SOSOut])
 def list_sos_alerts(db: Session = Depends(get_db)):
-    return db.query(SOSAlert).order_by(SOSAlert.id.desc()).all()
+    alerts = db.query(SOSAlert).order_by(SOSAlert.id.desc()).all()
+    return [_enrich_sos(a, db) for a in alerts]
+
+
+@app.get("/api/sos/active", response_model=List[SOSOut])
+def list_active_sos_alerts(db: Session = Depends(get_db)):
+    alerts = (
+        db.query(SOSAlert)
+        .filter(SOSAlert.status != "Resolved")
+        .order_by(SOSAlert.id.desc())
+        .all()
+    )
+    return [_enrich_sos(a, db) for a in alerts]
 
 
 @app.post("/api/sos", response_model=SOSOut)
+@app.post("/api/sos/trigger", response_model=SOSOut)
 def trigger_sos(payload: SOSCreate, db: Session = Depends(get_db)):
-    patient = db.query(Patient).filter(Patient.id == payload.patient_id).first()
-    if not patient:
+    patient = (
+        db.query(Patient).filter(Patient.id == payload.patient_id).first()
+        if payload.patient_id
+        else None
+    )
+    if not patient and not payload.patient_name:
+        patient = db.query(Patient).first()
+    if not patient and not payload.patient_name:
         raise HTTPException(status_code=404, detail="Patient not found")
 
-    driver = db.query(AmbulanceDriver).filter(AmbulanceDriver.id == 1).first()
+    driver = db.query(AmbulanceDriver).order_by(AmbulanceDriver.id.desc()).first()
     dist = _haversine_km(payload.lat, payload.lng, driver.lat, driver.lng) if driver else 2.1
     dist = max(dist, 1.4)
     eta = max(4, int(round(dist * 2.5)))
 
     sos = SOSAlert(
-        patient_id=patient.id,
+        patient_id=patient.id if patient else (payload.patient_id or 1),
         driver_id=None,
-        patient_name=patient.name,
-        patient_phone=patient.phone,
-        blood_group=patient.blood_group,
-        allergies=patient.allergies,
-        chronic_conditions=patient.chronic_conditions,
+        patient_name=payload.patient_name or (patient.name if patient else "Patient"),
+        patient_phone=payload.patient_phone or (patient.phone if patient else "+91 98450 00000"),
+        blood_group=payload.blood_group or (patient.blood_group if patient else "O+"),
+        allergies=payload.allergies if payload.allergies is not None else (patient.allergies if patient else []),
+        chronic_conditions=(
+            payload.chronic_conditions
+            if payload.chronic_conditions is not None
+            else (patient.chronic_conditions if patient else [])
+        ),
         lat=payload.lat,
         lng=payload.lng,
         location_label=payload.location_label,
@@ -675,7 +744,7 @@ def trigger_sos(payload: SOSCreate, db: Session = Depends(get_db)):
     db.add(sos)
     db.commit()
     db.refresh(sos)
-    return sos
+    return _enrich_sos(sos, db)
 
 
 @app.patch("/api/sos/{sos_id}", response_model=SOSOut)
@@ -701,7 +770,28 @@ def update_sos_alert(sos_id: int, payload: SOSActionUpdate, db: Session = Depend
 
     db.commit()
     db.refresh(sos)
-    return sos
+    return _enrich_sos(sos, db)
+
+
+@app.post("/api/sos/{sos_id}/accept", response_model=SOSOut)
+def accept_sos_alert(sos_id: int, payload: SOSAcceptRequest, db: Session = Depends(get_db)):
+    sos = db.query(SOSAlert).filter(SOSAlert.id == sos_id).first()
+    if not sos:
+        raise HTTPException(status_code=404, detail="SOS Alert not found")
+
+    driver = (
+        db.query(AmbulanceDriver).filter(AmbulanceDriver.id == payload.driver_id).first()
+        if payload.driver_id
+        else db.query(AmbulanceDriver).order_by(AmbulanceDriver.id.desc()).first()
+    )
+    sos.status = "Dispatched"
+    if driver:
+        sos.driver_id = driver.id
+        driver.duty_status = "En Route"
+    sos.eta_minutes = max(3, sos.eta_minutes - 2)
+    db.commit()
+    db.refresh(sos)
+    return _enrich_sos(sos, db)
 
 
 @app.get("/api/pharmacy/medicines", response_model=List[MedicineOut])
