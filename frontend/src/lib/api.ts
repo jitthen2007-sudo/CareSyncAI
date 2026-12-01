@@ -44,16 +44,19 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getHospitals: (params?: { hospital_type?: string; available_only?: boolean; search?: string }) => {
+  getHospitals: (
+    params?: { hospital_type?: string; available_only?: boolean; search?: string },
+    signal?: AbortSignal
+  ) => {
     const qs = new URLSearchParams();
     if (params?.hospital_type) qs.set("hospital_type", params.hospital_type);
     if (params?.available_only) qs.set("available_only", "true");
     if (params?.search) qs.set("search", params.search);
     const s = qs.toString();
-    return request<Hospital[]>(`/api/hospitals${s ? `?${s}` : ""}`);
+    return request<Hospital[]>(`/api/hospitals${s ? `?${s}` : ""}`, { signal });
   },
-  getHospitalDoctors: (hospitalId: number) =>
-    request<Doctor[]>(`/api/hospitals/${hospitalId}/doctors`),
+  getHospitalDoctors: (hospitalId: number, signal?: AbortSignal) =>
+    request<Doctor[]>(`/api/hospitals/${hospitalId}/doctors`, { signal }),
   authSignup: (payload: {
     name: string;
     password: string;
@@ -115,8 +118,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  getPatients: () => request<Patient[]>("/api/patients"),
-  getPatient: (id = 1) => request<Patient>(`/api/patients/${id}`),
+  getPatients: (signal?: AbortSignal) => request<Patient[]>("/api/patients", { signal }),
+  getPatient: (id = 1, signal?: AbortSignal) => request<Patient>(`/api/patients/${id}`, { signal }),
   createPatient: (payload: {
     id?: number;
     name: string;
@@ -169,17 +172,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ target, mode }),
     }),
-  getReminders: (patientId = 1) => request<MedicationReminder[]>(`/api/patients/${patientId}/reminders`),
+  getReminders: (patientId = 1, signal?: AbortSignal) =>
+    request<MedicationReminder[]>(`/api/patients/${patientId}/reminders`, { signal }),
   toggleReminder: (reminderId: number) =>
     request<MedicationReminder>(`/api/reminders/${reminderId}/toggle`, { method: "PATCH" }),
 
-  getPrescriptions: (patientId: number) =>
-    request<Prescription[]>(`/api/prescriptions?patient_id=${patientId}`),
-  getReports: (patientId = 1) => request<MedicalReport[]>(`/api/patients/${patientId}/reports`),
+  getPrescriptions: (patientId: number, signal?: AbortSignal) =>
+    request<Prescription[]>(`/api/prescriptions?patient_id=${patientId}`, { signal }),
+  getReports: (patientId = 1, signal?: AbortSignal) =>
+    request<MedicalReport[]>(`/api/patients/${patientId}/reports`, { signal }),
 
-  getDoctors: (params?: Record<string, string>) => {
+  getDoctors: (params?: Record<string, string>, signal?: AbortSignal) => {
     const qs = params ? new URLSearchParams(params).toString() : "";
-    return request<Doctor[]>(`/api/doctors${qs ? `?${qs}` : ""}`);
+    return request<Doctor[]>(`/api/doctors${qs ? `?${qs}` : ""}`, { signal });
   },
   updateDoctorStatus: (doctorId: number, availability_status: Doctor["availability_status"]) =>
     request<Doctor>(`/api/doctors/${doctorId}/status`, {
@@ -192,12 +197,12 @@ export const api = {
       body: JSON.stringify({ date, time }),
     }),
 
-  getAppointments: (params?: { patient_id?: number; doctor_id?: number }) => {
+  getAppointments: (params?: { patient_id?: number; doctor_id?: number }, signal?: AbortSignal) => {
     const search = new URLSearchParams();
     if (params?.patient_id) search.set("patient_id", String(params.patient_id));
     if (params?.doctor_id) search.set("doctor_id", String(params.doctor_id));
     const qs = search.toString();
-    return request<Appointment[]>(`/api/appointments${qs ? `?${qs}` : ""}`);
+    return request<Appointment[]>(`/api/appointments${qs ? `?${qs}` : ""}`, { signal });
   },
   createAppointment: (payload: {
     patient_id: number;
@@ -239,17 +244,18 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  getDrivers: () => request<AmbulanceDriver[]>("/api/ambulance/drivers"),
+  getDrivers: (signal?: AbortSignal) => request<AmbulanceDriver[]>("/api/ambulance/drivers", { signal }),
   updateDriverStatus: (driverId: number, duty_status: AmbulanceDriver["duty_status"]) =>
     request<AmbulanceDriver>(`/api/ambulance/drivers/${driverId}/status`, {
       method: "PATCH",
       body: JSON.stringify({ duty_status }),
     }),
 
-  getSOSAlerts: () => request<SOSAlert[]>("/api/sos"),
-  getActiveSOSAlerts: (driverId?: number) =>
+  getSOSAlerts: (signal?: AbortSignal) => request<SOSAlert[]>("/api/sos", { signal }),
+  getActiveSOSAlerts: (driverId?: number, signal?: AbortSignal) =>
     request<SOSAlert[]>(
-      driverId ? `/api/sos/active?driver_id=${driverId}` : "/api/sos/active"
+      driverId ? `/api/sos/active?driver_id=${driverId}` : "/api/sos/active",
+      { signal }
     ),
   triggerSOS: (payload: {
     patient_id?: number;

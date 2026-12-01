@@ -58,6 +58,22 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
   const sessionUserRef = useRef<ActiveUserSession | null>(null);
   sessionUserRef.current = sessionUser;
 
+  // Guard against out-of-order / stale polling responses reverting optimistic state
+  const mutePollUntilRef = useRef<number>(0);
+  const pollControllerRef = useRef<AbortController | null>(null);
+
+  const setIfChanged = useCallback(
+    <T,>(setter: React.Dispatch<React.SetStateAction<T>>, next: T) => {
+      setter((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    },
+    []
+  );
+
+  const suppressStalePolls = useCallback((ms = 2500) => {
+    mutePollUntilRef.current = Date.now() + ms;
+    pollControllerRef.current?.abort();
+  }, []);
+
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
@@ -87,10 +103,10 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
   const [dataModalRole, setDataModalRole] = useState<UserRole>(initialRole);
 
   const loadAll = useCallback(
-    async (showSpinner = false, userOverride?: ActiveUserSession | null) => {
+    async (isInitialLoad = false, userOverride?: ActiveUserSession | null) => {
       const currentUser = userOverride ?? sessionUserRef.current;
       if (!currentUser) return;
-      if (showSpinner) setLoading(true);
+      if (isInitialLoad) setLoading(true);
       try {
         const [hosps, docs, sos, meds, stock, breqs, cmp, sch] = await Promise.all([
           api.getHospitals(),
@@ -103,14 +119,18 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
           api.getInsuranceSchemes(),
         ]);
 
-        setHospitals(hosps);
-        setDoctors(docs);
-        setSosAlerts(sos);
-        setMedicines(meds);
-        setBloodStock(stock);
-        setBloodRequests(breqs);
-        setCamps(cmp);
-        setSchemes(sch);
+        setIfChanged(setHospitals, hosps);
+        if (isInitialLoad || Date.now() >= mutePollUntilRef.current) {
+          setIfChanged(setDoctors, docs);
+          if (currentUser.role !== "driver") {
+            setIfChanged(setSosAlerts, sos);
+          }
+        }
+        setIfChanged(setMedicines, meds);
+        setIfChanged(setBloodStock, stock);
+        setIfChanged(setBloodRequests, breqs);
+        setIfChanged(setCamps, cmp);
+        setIfChanged(setSchemes, sch);
 
         if (currentUser.role === "patient") {
           const [pts, appts, rems, rxs, reps, ords] = await Promise.all([
@@ -121,36 +141,43 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
             api.getReports(currentUser.id),
             api.getOrders(currentUser.id),
           ]);
-          setPatients(pts);
-          setAppointments(appts);
-          setReminders(rems);
-          setPrescriptions(rxs);
-          setReports(reps);
-          setOrders(ords);
+          setIfChanged(setPatients, pts);
+          if (isInitialLoad || Date.now() >= mutePollUntilRef.current) {
+            setIfChanged(setAppointments, appts);
+          }
+          setIfChanged(setReminders, rems);
+          setIfChanged(setPrescriptions, rxs);
+          setIfChanged(setReports, reps);
+          setIfChanged(setOrders, ords);
         } else if (currentUser.role === "doctor") {
           const appts = await api.getAppointments({ doctor_id: currentUser.id });
-          setAppointments(appts);
+          if (isInitialLoad || Date.now() >= mutePollUntilRef.current) {
+            setIfChanged(setAppointments, appts);
+          }
         } else if (currentUser.role === "driver") {
           const [drvs, activeSos] = await Promise.all([
             api.getDrivers(),
             api.getActiveSOSAlerts(currentUser.id),
           ]);
-          setDrivers(drvs);
-          setSosAlerts(activeSos);
+          setIfChanged(setDrivers, drvs);
+          if (isInitialLoad || Date.now() >= mutePollUntilRef.current) {
+            setIfChanged(setSosAlerts, activeSos);
+          }
         }
 
         setError("");
       } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
         setError(
           err instanceof Error
             ? `Unable to reach CareSync API (${err.message}). Please check your connection and retry.`
             : "Unable to connect to CareSync backend."
         );
       } finally {
-        setLoading(false);
+        if (isInitialLoad) setLoading(false);
       }
     },
-    []
+    [setIfChanged]
   );
 
   // Hydrate per-tab sessionStorage BEFORE deciding whether to redirect
@@ -182,53 +209,94 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialRole]);
 
-  // Real-time multi-device sync every 3 seconds (strictly scoped by logged-in user ID)
+  // Sequential setTimeout polling with AbortController (zero overlapping fetches, zero UI flicker)
   useEffect(() => {
     if (!isHydrated || !sessionUser) return;
     const uid = sessionUser.id;
     const userRole = sessionUser.role;
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
 
-    const interval = setInterval(async () => {
+    const poll = async () => {
+      if (cancelled) return;
+      if (Date.now() < mutePollUntilRef.current) {
+        timerId = setTimeout(poll, 1000);
+        return;
+      }
+
+      const controller = new AbortController();
+      pollControllerRef.current = controller;
+      const { signal } = controller;
+
       try {
-        const [hosps, docs] = await Promise.all([api.getHospitals(), api.getDoctors()]);
-        setHospitals(hosps);
-        setDoctors(docs);
+        const [hosps, docs] = await Promise.all([
+          api.getHospitals(undefined, signal),
+          api.getDoctors(undefined, signal),
+        ]);
+        if (cancelled || signal.aborted) return;
+
+        setIfChanged(setHospitals, hosps);
+        if (Date.now() >= mutePollUntilRef.current) {
+          setIfChanged(setDoctors, docs);
+        }
 
         if (userRole === "patient") {
           const [appts, rxs, rems, reps, sos] = await Promise.all([
-            api.getAppointments({ patient_id: uid }),
-            api.getPrescriptions(uid),
-            api.getReminders(uid),
-            api.getReports(uid),
-            api.getActiveSOSAlerts(),
+            api.getAppointments({ patient_id: uid }, signal),
+            api.getPrescriptions(uid, signal),
+            api.getReminders(uid, signal),
+            api.getReports(uid, signal),
+            api.getActiveSOSAlerts(undefined, signal),
           ]);
-          setAppointments(appts);
-          setPrescriptions(rxs);
-          setReminders(rems);
-          setReports(reps);
-          setSosAlerts(sos);
+          if (cancelled || signal.aborted) return;
+          if (Date.now() >= mutePollUntilRef.current) {
+            setIfChanged(setAppointments, appts);
+            setIfChanged(setSosAlerts, sos);
+          }
+          setIfChanged(setPrescriptions, rxs);
+          setIfChanged(setReminders, rems);
+          setIfChanged(setReports, reps);
         } else if (userRole === "doctor") {
           const [appts, sos] = await Promise.all([
-            api.getAppointments({ doctor_id: uid }),
-            api.getActiveSOSAlerts(),
+            api.getAppointments({ doctor_id: uid }, signal),
+            api.getActiveSOSAlerts(undefined, signal),
           ]);
-          setAppointments(appts);
-          setSosAlerts(sos);
+          if (cancelled || signal.aborted) return;
+          if (Date.now() >= mutePollUntilRef.current) {
+            setIfChanged(setAppointments, appts);
+            setIfChanged(setSosAlerts, sos);
+          }
         } else if (userRole === "driver") {
           const [drvs, activeSos] = await Promise.all([
-            api.getDrivers(),
-            api.getActiveSOSAlerts(uid),
+            api.getDrivers(signal),
+            api.getActiveSOSAlerts(uid, signal),
           ]);
-          setDrivers(drvs);
-          setSosAlerts(activeSos);
+          if (cancelled || signal.aborted) return;
+          setIfChanged(setDrivers, drvs);
+          if (Date.now() >= mutePollUntilRef.current) {
+            setIfChanged(setSosAlerts, activeSos);
+          }
         }
-      } catch {
-        // Silent 3s background sync
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+        // Silent background sync error; keep existing data visible without flickering
+      } finally {
+        if (pollControllerRef.current === controller) {
+          pollControllerRef.current = null;
+        }
+        if (!cancelled) {
+          timerId = setTimeout(poll, 3000);
+        }
       }
-    }, 3000);
+    };
 
-    return () => clearInterval(interval);
-  }, [isHydrated, sessionUser]);
+    timerId = setTimeout(poll, 3000);
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+      pollControllerRef.current?.abort();
+    };
+  }, [isHydrated, sessionUser, setIfChanged]);
 
   function handleLogout() {
     if (typeof window !== "undefined") {
@@ -240,6 +308,34 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
   async function handleToggleReminder(reminderId: number) {
     const updated = await api.toggleReminder(reminderId);
     setReminders((prev) => prev.map((r) => (r.id === reminderId ? updated : r)));
+  }
+
+  function handleAppointmentUpdated(updatedAppt: Appointment) {
+    suppressStalePolls(2500);
+    setAppointments((prev) => {
+      const exists = prev.some((a) => a.id === updatedAppt.id);
+      return exists
+        ? prev.map((a) => (a.id === updatedAppt.id ? updatedAppt : a))
+        : [updatedAppt, ...prev];
+    });
+  }
+
+  function handleSOSTriggered(alert: SOSAlert) {
+    suppressStalePolls(2500);
+    setSosAlerts((prev) => [alert, ...prev.filter((s) => s.id !== alert.id)]);
+  }
+
+  function handleSOSUpdated(updatedSOS: SOSAlert) {
+    suppressStalePolls(2500);
+    setSosAlerts((prev) => {
+      if (updatedSOS.status.toLowerCase() === "resolved") {
+        return prev.filter((s) => s.id !== updatedSOS.id);
+      }
+      const exists = prev.some((s) => s.id === updatedSOS.id);
+      return exists
+        ? prev.map((s) => (s.id === updatedSOS.id ? updatedSOS : s))
+        : [updatedSOS, ...prev];
+    });
   }
 
   async function handleBookSlot(
@@ -255,7 +351,7 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
       throw new Error("Please log in as a Patient to book a consultation.");
     }
     const todayStr = new Date().toISOString().slice(0, 10);
-    await api.createAppointment({
+    const created = await api.createAppointment({
       patient_id: sessionUser.id,
       doctor_id: doctorId,
       hospital_id: hospitalId,
@@ -273,7 +369,22 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
           : undefined,
       symptoms_summary: symptomsSummary,
     });
-    await loadAll(false);
+    suppressStalePolls(2500);
+    setAppointments((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
+    if (slot?.id) {
+      setDoctors((prev) =>
+        prev.map((d) =>
+          d.id === doctorId
+            ? {
+                ...d,
+                slots: d.slots.map((s) =>
+                  s.id === slot.id ? { ...s, is_booked: true } : s
+                ),
+              }
+            : d
+        )
+      );
+    }
   }
 
   function openDataManager(tab: "reset" | "add" = "reset", formRole: UserRole = initialRole) {
@@ -459,6 +570,7 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
                 appointments={appointments}
                 medicines={medicines}
                 onRefresh={() => loadAll(false)}
+                onAppointmentUpdated={handleAppointmentUpdated}
                 onJoinVideoCall={(appt) => setVideoCallAppt(appt)}
                 onOpenDataManager={(tab, formRole) => openDataManager(tab, formRole)}
               />
@@ -471,6 +583,7 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
                 onSelectDriver={() => {}}
                 sosAlerts={sosAlerts}
                 onRefresh={() => loadAll(false)}
+                onSOSUpdated={handleSOSUpdated}
                 onOpenDataManager={(tab, formRole) => openDataManager(tab, formRole)}
               />
             )}
@@ -561,7 +674,7 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
         open={sosModalOpen}
         onClose={() => setSosModalOpen(false)}
         patient={activePatient}
-        onSOSTriggered={() => loadAll(false)}
+        onSOSTriggered={handleSOSTriggered}
       />
 
       <AIAssistantDrawer

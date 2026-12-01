@@ -27,6 +27,7 @@ interface DriverDashboardProps {
   onSelectDriver: (id: number) => void;
   sosAlerts: SOSAlert[];
   onRefresh: () => Promise<void>;
+  onSOSUpdated?: (sos: SOSAlert) => void;
   onOpenDataManager: (tab?: "reset" | "add", role?: "patient" | "doctor" | "driver") => void;
 }
 
@@ -36,6 +37,7 @@ export function DriverDashboard({
   onSelectDriver,
   sosAlerts,
   onRefresh,
+  onSOSUpdated,
   onOpenDataManager,
 }: DriverDashboardProps) {
   const currentDriver = drivers.find((d) => d.id === selectedDriverId) || drivers[0] || null;
@@ -85,12 +87,12 @@ export function DriverDashboard({
     setUpdatingId(sosId);
     setActionError("");
     try {
-      await api.acceptSOS(sosId, {
+      const updated = await api.acceptSOS(sosId, {
         driver_id: currentDriver.id,
         driver_name: currentDriver.name,
         vehicle_number: currentDriver.vehicle_number,
       });
-      await onRefresh();
+      onSOSUpdated?.(updated);
     } catch (err) {
       setActionError(
         err instanceof Error
@@ -108,8 +110,8 @@ export function DriverDashboard({
     setUpdatingId(sosId);
     setActionError("");
     try {
-      await api.updateSOSStatus(sosId, { driver_id: currentDriver.id, status });
-      await onRefresh();
+      const updated = await api.updateSOSStatus(sosId, { driver_id: currentDriver.id, status });
+      onSOSUpdated?.(updated);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to update SOS status.");
       await onRefresh();

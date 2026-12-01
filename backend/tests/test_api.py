@@ -11,7 +11,9 @@ def test_hospitals_seeded_and_zero_fake_users():
         assert client.get("/api/doctors").json() == []
         assert client.get("/api/ambulance/drivers").json() == []
 
-        hospitals = client.get("/api/hospitals").json()
+        hospitals_res = client.get("/api/hospitals")
+        assert hospitals_res.headers.get("cache-control") == "no-store, no-cache, must-revalidate, max-age=0"
+        hospitals = hospitals_res.json()
         assert len(hospitals) == 8
         atreum = next(h for h in hospitals if "Atreum" in h["name"])
         assert atreum["status"] == "Unavailable"
@@ -138,7 +140,9 @@ def test_signup_login_hospital_doctors_slot_lock_and_atomic_sos():
         # Patient-scoped & Doctor-scoped appointment queries
         assert len(client.get(f"/api/appointments?patient_id={pid_a}").json()) == 1
         assert len(client.get(f"/api/appointments?patient_id={pid_b}").json()) == 0
-        doc_appts = client.get(f"/api/appointments?doctor_id={did}").json()
+        appts_res = client.get(f"/api/appointments?doctor_id={did}")
+        assert appts_res.headers.get("cache-control") == "no-store, no-cache, must-revalidate, max-age=0"
+        doc_appts = appts_res.json()
         assert len(doc_appts) == 1
         assert doc_appts[0]["status"] == "accepted"
 

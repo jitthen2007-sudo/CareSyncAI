@@ -95,13 +95,39 @@ export function HospitalDirectory({
     }
   }
 
-  // Keep selected hospital's doctors refreshed during 3-second polling
+  // Keep selected hospital's doctors refreshed via sequential setTimeout + AbortController + diff check
   useEffect(() => {
     if (!selectedHospital || selectedHospital.status !== "Available") return;
-    const t = setInterval(() => {
-      api.getHospitalDoctors(selectedHospital.id).then(setHospitalDoctors).catch(() => {});
-    }, 3000);
-    return () => clearInterval(t);
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let controller: AbortController | null = null;
+    const hospId = selectedHospital.id;
+
+    const pollDoctors = async () => {
+      if (cancelled) return;
+      controller = new AbortController();
+      try {
+        const docs = await api.getHospitalDoctors(hospId, controller.signal);
+        if (!cancelled) {
+          setHospitalDoctors((prev) =>
+            JSON.stringify(prev) === JSON.stringify(docs) ? prev : docs
+          );
+        }
+      } catch {
+        // Ignore abort / transient background poll failures
+      } finally {
+        if (!cancelled) {
+          timerId = setTimeout(pollDoctors, 3000);
+        }
+      }
+    };
+
+    timerId = setTimeout(pollDoctors, 3000);
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+      controller?.abort();
+    };
   }, [selectedHospital]);
 
   const filteredHospitals = useMemo(() => {

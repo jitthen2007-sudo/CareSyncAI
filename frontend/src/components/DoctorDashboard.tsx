@@ -29,6 +29,7 @@ interface DoctorDashboardProps {
   appointments: Appointment[];
   medicines: Medicine[];
   onRefresh: () => Promise<void>;
+  onAppointmentUpdated?: (appt: Appointment) => void;
   onJoinVideoCall: (appt: Appointment) => void;
   onOpenDataManager: (tab?: "reset" | "add", role?: "patient" | "doctor" | "driver") => void;
 }
@@ -40,6 +41,7 @@ export function DoctorDashboard({
   appointments,
   medicines,
   onRefresh,
+  onAppointmentUpdated,
   onJoinVideoCall,
   onOpenDataManager,
 }: DoctorDashboardProps) {
@@ -99,13 +101,14 @@ export function DoctorDashboard({
     setAcceptingApptId(appt.id);
     setQueueError("");
     try {
-      await api.acceptAppointment(appt.id, currentDoctor.id);
-      setActiveApptId(appt.id);
-      await onRefresh();
+      const updated = await api.acceptAppointment(appt.id, currentDoctor.id);
+      onAppointmentUpdated?.(updated);
+      setActiveApptId(updated.id);
     } catch (err) {
       setQueueError(
         err instanceof Error ? err.message : "Failed to accept appointment."
       );
+      await onRefresh();
     } finally {
       setAcceptingApptId(null);
     }
