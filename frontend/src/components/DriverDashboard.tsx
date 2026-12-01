@@ -6,10 +6,12 @@ import {
   Ambulance,
   CheckCircle2,
   Clock,
+  Database,
   Droplets,
   MapPin,
   Navigation,
   PhoneCall,
+  Plus,
   RefreshCw,
   ShieldAlert,
 } from "lucide-react";
@@ -18,17 +20,22 @@ import { AmbulanceDriver, SOSAlert } from "@/lib/types";
 
 interface DriverDashboardProps {
   drivers: AmbulanceDriver[];
+  selectedDriverId: number | null;
+  onSelectDriver: (id: number) => void;
   sosAlerts: SOSAlert[];
   onRefresh: () => Promise<void>;
+  onOpenDataManager: (tab?: "reset" | "add", role?: "patient" | "doctor" | "driver") => void;
 }
 
 export function DriverDashboard({
   drivers,
+  selectedDriverId,
+  onSelectDriver,
   sosAlerts,
   onRefresh,
+  onOpenDataManager,
 }: DriverDashboardProps) {
-  const [selectedDriverId, setSelectedDriverId] = useState<number>(drivers[0]?.id || 1);
-  const currentDriver = drivers.find((d) => d.id === selectedDriverId) || drivers[0];
+  const currentDriver = drivers.find((d) => d.id === selectedDriverId) || drivers[0] || null;
   const [updatingId, setUpdatingId] = useState<number | null>(null);
 
   async function handleDutyChange(status: AmbulanceDriver["duty_status"]) {
@@ -48,6 +55,38 @@ export function DriverDashboard({
     }
   }
 
+  if (!currentDriver) {
+    return (
+      <section className="rounded-2xl bg-white border border-[#E2E8F0] p-8 sm:p-10 text-center shadow-sm space-y-4">
+        <div className="w-14 h-14 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-center text-[#DC2626] mx-auto">
+          <Ambulance className="w-7 h-7" />
+        </div>
+        <h2 className="text-xl font-bold text-[#0F172A]">No Ambulance Drivers Added Yet</h2>
+        <p className="text-sm text-[#334155] max-w-md mx-auto">
+          Add your own Ambulance Driver & Vehicle profile or restore default Bengaluru dispatch units.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => onOpenDataManager("add", "driver")}
+            className="px-5 py-2.5 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-sm font-bold inline-flex items-center gap-2"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Add My Ambulance</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenDataManager("reset", "driver")}
+            className="px-5 py-2.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] text-sm font-bold inline-flex items-center gap-2"
+          >
+            <Database className="w-4 h-4 text-[#0D9488]" />
+            <span>Manage / Reset Data</span>
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl bg-white border border-[#E2E8F0] p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -58,8 +97,8 @@ export function DriverDashboard({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <select
-                value={currentDriver?.id || 1}
-                onChange={(e) => setSelectedDriverId(Number(e.target.value))}
+                value={currentDriver.id}
+                onChange={(e) => onSelectDriver(Number(e.target.value))}
                 className="text-lg font-bold text-[#0F172A] bg-transparent border-b border-dashed border-[#CBD5E1] focus:outline-none"
               >
                 {drivers.map((drv) => (

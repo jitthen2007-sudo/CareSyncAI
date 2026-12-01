@@ -170,3 +170,68 @@ def test_sahayak_voice_agent_and_clinical_bridge():
         )
         assert exp.status_code == 200
         assert any(b.get("status_label") == "Attention Needed" for b in exp.json()["biomarkers"])
+
+
+def test_admin_reset_and_custom_profile_crud():
+    with TestClient(app) as client:
+        # 1. Wipe all data empty
+        wipe = client.post("/api/admin/reset-data", json={"target": "all", "mode": "empty"})
+        assert wipe.status_code == 200
+        assert client.get("/api/patients").json() == []
+        assert client.get("/api/doctors").json() == []
+        assert client.get("/api/ambulance/drivers").json() == []
+
+        # 2. Add custom patient, doctor, and ambulance
+        p = client.post(
+            "/api/patients",
+            json={
+                "name": "Ramesh Gowda",
+                "age": 45,
+                "gender": "Male",
+                "blood_group": "B+",
+                "allergies": ["Aspirin"],
+                "chronic_conditions": ["Hypertension"],
+                "preferred_language": "Kannada",
+                "phone": "+91 98452 11002",
+                "insurance_scheme": "Ayushman Bharat PM-JAY",
+            },
+        )
+        assert p.status_code == 200
+        assert p.json()["name"] == "Ramesh Gowda"
+
+        d = client.post(
+            "/api/doctors",
+            json={
+                "name": "Dr. Kavitha Shetty",
+                "specialty": "Cardiologist",
+                "registration_number": "NMC-77120",
+                "languages": ["English", "Kannada"],
+                "consultation_fee_inr": 800,
+                "hospital_name": "CareSync Heart Clinic, Malleshwaram",
+                "accepted_schemes": ["Ayushman Bharat PM-JAY"],
+                "slot_times": ["10:00 AM", "04:00 PM"],
+            },
+        )
+        assert d.status_code == 200
+        assert len(d.json()["slots"]) == 2
+
+        a = client.post(
+            "/api/ambulances",
+            json={
+                "name": "Prakash Nair",
+                "phone": "+91 98450 77889",
+                "vehicle_number": "KA-05-AM-2026",
+                "ambulance_type": "ALS Cardiac ICU",
+                "base_location": "Malleshwaram Circle, Bengaluru",
+                "duty_status": "Available",
+            },
+        )
+        assert a.status_code == 200
+        assert a.json()["vehicle_number"] == "KA-05-AM-2026"
+
+        # 3. Restore default sample seed
+        restore = client.post("/api/admin/reset-data", json={"target": "all", "mode": "default_seed"})
+        assert restore.status_code == 200
+        assert len(client.get("/api/patients").json()) >= 3
+        assert len(client.get("/api/doctors").json()) >= 6
+        assert len(client.get("/api/ambulance/drivers").json()) >= 2

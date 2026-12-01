@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -26,8 +26,28 @@ class PatientOut(BaseModel):
     address: str
     city: str
     insurance_scheme: str
+    preferred_language: str = "English"
 
     model_config = {"from_attributes": True}
+
+
+class PatientCreate(BaseModel):
+    id: Optional[int] = None
+    name: str = Field(..., min_length=1)
+    age: int = Field(..., ge=0, le=120)
+    gender: str = "Male"
+    phone: str = Field(..., min_length=5)
+    email: str = "patient@caresync.in"
+    abha_id: str = "91-0000-0000-0000"
+    blood_group: str = "O+"
+    allergies: List[str] = Field(default_factory=list)
+    chronic_conditions: List[str] = Field(default_factory=list)
+    emergency_contact_name: str = "Family Contact"
+    emergency_contact_phone: str = "+91 98450 00000"
+    address: str = "Bengaluru, Karnataka"
+    city: str = "Bengaluru, Karnataka"
+    insurance_scheme: str = "Ayushman Bharat PM-JAY"
+    preferred_language: str = "English"
 
 
 class DoctorOut(BaseModel):
@@ -56,6 +76,22 @@ class DoctorStatusUpdate(BaseModel):
 class DoctorSlotCreate(BaseModel):
     date: str
     time: str
+
+
+class DoctorCreate(BaseModel):
+    id: Optional[int] = None
+    name: str = Field(..., min_length=1)
+    specialty: str = "General Physician"
+    qualifications: str = "MBBS, MD"
+    registration_number: str = "KMC-90001"
+    hospital_name: str = "CareSync Clinic, Bengaluru"
+    locality: str = "Indiranagar, Bengaluru"
+    languages: List[str] = Field(default_factory=lambda: ["English", "Kannada"])
+    consultation_fee_inr: int = Field(600, ge=0)
+    availability_status: str = Field("Online", pattern="^(Online|In-Consultation|Offline)$")
+    experience_years: int = Field(8, ge=0)
+    accepted_schemes: List[str] = Field(default_factory=lambda: ["Ayushman Bharat PM-JAY", "ABHA Cashless"])
+    slot_times: List[str] = Field(default_factory=lambda: ["10:30 AM", "02:30 PM", "05:00 PM"])
 
 
 class AppointmentCreate(BaseModel):
@@ -171,6 +207,23 @@ class AmbulanceDriverOut(BaseModel):
 
 class DriverStatusUpdate(BaseModel):
     duty_status: str = Field(..., pattern="^(Available|En Route|Busy)$")
+
+
+class AmbulanceCreate(BaseModel):
+    id: Optional[int] = None
+    name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=5)
+    vehicle_number: str = Field(..., min_length=3)
+    ambulance_type: str = "ALS Cardiac ICU"
+    base_location: str = "Indiranagar, Bengaluru"
+    lat: float = 12.9784
+    lng: float = 77.6408
+    duty_status: str = Field("Available", pattern="^(Available|En Route|Busy)$")
+
+
+class AdminResetRequest(BaseModel):
+    target: Literal["all", "patients", "doctors", "ambulances", "activity"] = "all"
+    mode: Literal["empty", "default_seed"] = "empty"
 
 
 class SOSCreate(BaseModel):

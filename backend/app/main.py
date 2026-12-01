@@ -33,6 +33,8 @@ from .models import (
 from .schemas import (
     AIReportRequest,
     AISymptomRequest,
+    AdminResetRequest,
+    AmbulanceCreate,
     AmbulanceDriverOut,
     AppointmentCreate,
     AppointmentOut,
@@ -40,6 +42,7 @@ from .schemas import (
     BloodRequestCreate,
     BloodRequestOut,
     BloodStockOut,
+    DoctorCreate,
     DoctorOut,
     DoctorSlotCreate,
     DoctorStatusUpdate,
@@ -48,6 +51,7 @@ from .schemas import (
     InsuranceSchemeOut,
     MedicalReportOut,
     MedicineOut,
+    PatientCreate,
     PatientOut,
     PharmacyOrderCreate,
     PharmacyOrderOut,
@@ -59,7 +63,7 @@ from .schemas import (
     SOSOut,
     VoiceAgentRequest,
 )
-from .seed import seed_database
+from .seed import reset_database, seed_database
 
 load_dotenv()
 
@@ -67,6 +71,16 @@ load_dotenv()
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    # Lightweight SQLite migration guard for preferred_language column
+    try:
+        from sqlalchemy import text
+        with engine.connect() as conn:
+            cols = [row[1] for row in conn.execute(text("PRAGMA table_info(patients)"))]
+            if cols and "preferred_language" not in cols:
+                conn.execute(text("ALTER TABLE patients ADD COLUMN preferred_language VARCHAR(40) DEFAULT 'English'"))
+                conn.commit()
+    except Exception:
+        pass
     db = SessionLocal()
     try:
         seed_database(db)
@@ -131,6 +145,29 @@ def _enrich_appointment(appt: Appointment, db: Session) -> AppointmentOut:
 @app.get("/api/health")
 def health_check():
     return {"status": "ok", "service": "CareSync API", "region": "Bengaluru, IN"}
+
+
+@app.get("/api/patients", response_model=List[PatientOut])
+def list_patients(db: Session = Depends(get_db)):
+    return db.query(Patient).order_by(Patient.id.asc()).all()
+
+
+@app.post("/api/patients", response_model=PatientOut)
+def create_or_update_patient(payload: PatientCreate, db: Session = Depends(get_db)):
+    if payload.id:
+        existing = db.query(Patient).filter(Patient.id == payload.id).first()
+        if existing:
+            for field, val in payload.model_dump(exclude={"id"}).items():
+                setattr(existing, field, val)
+            db.commit()
+            db.refresh(existing)
+            return existing
+
+    patient = Patient(**payload.model_dump(exclude={"id"}))
+    db.add(patient)
+    db.commit()
+    db.refresh(patient)
+    return patient
 
 
 @app.get("/api/patients/{patient_id}", response_model=PatientOut)
@@ -209,6 +246,39 @@ def list_doctors(
                 continue
         results.append(doc)
     return results
+
+
+@app.post("/api/doctors", response_model=DoctorOut)
+def create_or_update_doctor(payload: DoctorCreate, db: Session = Depends(get_db)):
+    today_str = date.today().isoformat()
+    built_slots = [
+        {
+            "id": f"custom-s{idx + 1}-{t.strip().replace(' ', '')}",
+            "date": today_str,
+            "time": t.strip(),
+            "is_booked": False,
+        }
+        for idx, t in enumerate(payload.slot_times)
+        if t.strip()
+    ]
+    data = payload.model_dump(exclude={"id", "slot_times"})
+    if payload.id:
+        existing = db.query(Doctor).filter(Doctor.id == payload.id).first()
+        if existing:
+            for field, val in data.items():
+                setattr(existing, field, val)
+            if built_slots:
+                existing.slots = built_slots
+                flag_modified(existing, "slots")
+            db.commit()
+            db.refresh(existing)
+            return existing
+
+    doc = Doctor(**data, rating=4.9, slots=built_slots)
+    db.add(doc)
+    db.commit()
+    db.refresh(doc)
+    return doc
 
 
 @app.patch("/api/doctors/{doctor_id}/status", response_model=DoctorOut)
@@ -352,6 +422,30 @@ def create_prescription(payload: PrescriptionCreate, db: Session = Depends(get_d
 @app.get("/api/ambulance/drivers", response_model=List[AmbulanceDriverOut])
 def list_drivers(db: Session = Depends(get_db)):
     return db.query(AmbulanceDriver).all()
+
+
+@app.post("/api/ambulances", response_model=AmbulanceDriverOut)
+def create_or_update_ambulance(payload: AmbulanceCreate, db: Session = Depends(get_db)):
+    data = payload.model_dump(exclude={"id"})
+    if payload.id:
+        existing = db.query(AmbulanceDriver).filter(AmbulanceDriver.id == payload.id).first()
+        if existing:
+            for field, val in data.items():
+                setattr(existing, field, val)
+            db.commit()
+            db.refresh(existing)
+            return existing
+
+    drv = AmbulanceDriver(**data)
+    db.add(drv)
+    db.commit()
+    db.refresh(drv)
+    return drv
+
+
+@app.post("/api/admin/reset-data")
+def admin_reset_data(payload: AdminResetRequest, db: Session = Depends(get_db)):
+    return reset_database(db, target=payload.target, mode=payload.mode)
 
 
 @app.patch("/api/ambulance/drivers/{driver_id}/status", response_model=AmbulanceDriverOut)

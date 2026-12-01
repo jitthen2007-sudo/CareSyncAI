@@ -38,7 +38,58 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getPatients: () => request<Patient[]>("/api/patients"),
   getPatient: (id = 1) => request<Patient>(`/api/patients/${id}`),
+  createPatient: (payload: {
+    id?: number;
+    name: string;
+    age: number;
+    gender: string;
+    phone: string;
+    blood_group: string;
+    allergies: string[];
+    chronic_conditions: string[];
+    preferred_language: string;
+    insurance_scheme: string;
+    address?: string;
+  }) =>
+    request<Patient>("/api/patients", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  createDoctor: (payload: {
+    id?: number;
+    name: string;
+    specialty: string;
+    registration_number: string;
+    languages: string[];
+    consultation_fee_inr: number;
+    hospital_name: string;
+    accepted_schemes: string[];
+    slot_times: string[];
+  }) =>
+    request<Doctor>("/api/doctors", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  createAmbulance: (payload: {
+    id?: number;
+    name: string;
+    phone: string;
+    vehicle_number: string;
+    ambulance_type: string;
+    base_location: string;
+    duty_status: "Available" | "En Route" | "Busy";
+  }) =>
+    request<AmbulanceDriver>("/api/ambulances", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  resetData: (target: "all" | "patients" | "doctors" | "ambulances" | "activity", mode: "empty" | "default_seed") =>
+    request<{ status: string; target: string; mode: string }>("/api/admin/reset-data", {
+      method: "POST",
+      body: JSON.stringify({ target, mode }),
+    }),
   getReminders: (patientId = 1) => request<MedicationReminder[]>(`/api/patients/${patientId}/reminders`),
   toggleReminder: (reminderId: number) =>
     request<MedicationReminder>(`/api/reminders/${reminderId}/toggle`, { method: "PATCH" }),

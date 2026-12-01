@@ -8,6 +8,7 @@ import {
   Calendar,
   Check,
   Clock,
+  Database,
   Droplets,
   FileText,
   Pill,
@@ -15,6 +16,7 @@ import {
   ShieldCheck,
   Sparkles,
   Stethoscope,
+  UserPlus,
   Video,
 } from "lucide-react";
 import {
@@ -29,6 +31,8 @@ import {
 
 interface PatientDashboardProps {
   patient: Patient | null;
+  patients: Patient[];
+  onSelectPatient: (patientId: number) => void;
   appointments: Appointment[];
   reminders: MedicationReminder[];
   prescriptions: Prescription[];
@@ -40,10 +44,13 @@ interface PatientDashboardProps {
   onOpenAISymptoms: () => void;
   onOpenSOS: () => void;
   onOrderFromPrescription: (rx: Prescription) => void;
+  onOpenDataManager: (tab?: "reset" | "add", role?: "patient" | "doctor" | "driver") => void;
 }
 
 export function PatientDashboard({
   patient,
+  patients,
+  onSelectPatient,
   appointments,
   reminders,
   prescriptions,
@@ -55,10 +62,44 @@ export function PatientDashboard({
   onOpenAISymptoms,
   onOpenSOS,
   onOrderFromPrescription,
+  onOpenDataManager,
 }: PatientDashboardProps) {
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [selectedSMS, setSelectedSMS] = useState<MedicationReminder | null>(null);
   const [printingRx, setPrintingRx] = useState<Prescription | null>(null);
+
+  if (!patient) {
+    return (
+      <section className="rounded-2xl bg-white border border-[#E2E8F0] p-8 sm:p-10 text-center shadow-sm space-y-4">
+        <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-[#0D9488] mx-auto">
+          <UserPlus className="w-7 h-7" />
+        </div>
+        <h2 className="text-xl font-bold text-[#0F172A]">No Patient Profiles Added Yet</h2>
+        <p className="text-sm text-[#334155] max-w-md mx-auto">
+          Your patient database is currently empty. Add your own custom patient profile or restore
+          sample Bengaluru demo data anytime.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => onOpenDataManager("add", "patient")}
+            className="px-5 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-sm font-bold inline-flex items-center gap-2"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>+ Add My Patient</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenDataManager("reset", "patient")}
+            className="px-5 py-2.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] text-sm font-bold inline-flex items-center gap-2"
+          >
+            <Database className="w-4 h-4 text-[#0284C7]" />
+            <span>Manage / Reset Data</span>
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   async function handleToggle(id: number) {
     setTogglingId(id);
@@ -149,11 +190,25 @@ export function PatientDashboard({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
-                Namaskara, {patient?.name || "Aarav Deshmukh"}
+                Namaskara, {patient.name}
               </h1>
+              {patients.length > 1 && (
+                <select
+                  value={patient.id}
+                  onChange={(e) => onSelectPatient(Number(e.target.value))}
+                  aria-label="Switch Active Patient"
+                  className="text-xs font-bold px-2.5 py-1 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] text-[#0F172A]"
+                >
+                  {patients.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      Switch: {p.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-[#0D9488] border border-teal-200 tabular-nums">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                ABHA: {patient?.abha_id || "91-4821-7734-1092"}
+                ABHA: {patient.abha_id}
               </span>
             </div>
             <p className="text-sm text-[#334155]">

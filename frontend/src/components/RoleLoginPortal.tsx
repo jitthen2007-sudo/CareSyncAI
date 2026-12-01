@@ -5,6 +5,7 @@ import {
   Ambulance,
   ArrowRight,
   CheckCircle2,
+  Database,
   Droplets,
   Lock,
   Phone,
@@ -25,6 +26,7 @@ interface RoleLoginPortalProps {
   onLogin: (role: UserRole, identifier: string, startSahayak?: boolean) => void;
   onOpenSOS: () => void;
   onOpenAI: () => void;
+  onOpenDataManager: () => void;
 }
 
 export function RoleLoginPortal({
@@ -36,6 +38,7 @@ export function RoleLoginPortal({
   onLogin,
   onOpenSOS,
   onOpenAI,
+  onOpenDataManager,
 }: RoleLoginPortalProps) {
   const [selectedRole, setSelectedRole] = useState<UserRole>("patient");
   const [patientPhone, setPatientPhone] = useState(patient?.phone || "+91 98450 23145");
@@ -95,6 +98,15 @@ export function RoleLoginPortal({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
           <CareSyncLogo />
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onOpenDataManager}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] hover:bg-slate-100 text-[#334155] border border-[#E2E8F0] text-sm font-semibold transition-colors"
+            >
+              <Database className="w-4 h-4 text-[#0D9488]" />
+              <span className="hidden md:inline">Manage / Reset Data</span>
+              <span className="md:hidden">Data</span>
+            </button>
             <button
               type="button"
               onClick={onOpenAI}
@@ -272,19 +284,25 @@ export function RoleLoginPortal({
               {selectedRole === "doctor" && (
                 <div>
                   <label className="block text-sm font-semibold text-[#0F172A] mb-1.5">
-                    Select Registered Doctor (KMC ID)
+                    Select Registered Doctor (NMC / KMC ID)
                   </label>
-                  <select
-                    value={doctorReg}
-                    onChange={(e) => setDoctorReg(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-base text-[#0F172A] font-medium focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
-                  >
-                    {doctors.map((d) => (
-                      <option key={d.id} value={d.registration_number}>
-                        {d.name} · {d.registration_number} ({d.specialty})
-                      </option>
-                    ))}
-                  </select>
+                  {doctors.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
+                      No doctors in database. You can sign in to view the empty state or add one via &ldquo;Manage / Reset Data&rdquo;.
+                    </div>
+                  ) : (
+                    <select
+                      value={doctorReg}
+                      onChange={(e) => setDoctorReg(e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-base text-[#0F172A] font-medium focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
+                    >
+                      {doctors.map((d) => (
+                        <option key={d.id} value={d.registration_number}>
+                          {d.name} · {d.registration_number} ({d.specialty})
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               )}
 
@@ -293,17 +311,23 @@ export function RoleLoginPortal({
                   <label className="block text-sm font-semibold text-[#0F172A] mb-1.5">
                     Ambulance Vehicle & Unit ID
                   </label>
-                  <select
-                    value={driverVehicle}
-                    onChange={(e) => setDriverVehicle(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-base text-[#0F172A] font-medium focus:outline-none focus:ring-2 focus:ring-[#DC2626]"
-                  >
-                    {drivers.map((drv) => (
-                      <option key={drv.id} value={drv.vehicle_number}>
-                        {drv.vehicle_number} · {drv.name} ({drv.ambulance_type})
-                      </option>
-                    ))}
-                  </select>
+                  {drivers.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
+                      No ambulances in database. Sign in to add yours or use &ldquo;Manage / Reset Data&rdquo;.
+                    </div>
+                  ) : (
+                    <select
+                      value={driverVehicle}
+                      onChange={(e) => setDriverVehicle(e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-base text-[#0F172A] font-medium focus:outline-none focus:ring-2 focus:ring-[#DC2626]"
+                    >
+                      {drivers.map((drv) => (
+                        <option key={drv.id} value={drv.vehicle_number}>
+                          {drv.vehicle_number} · {drv.name} ({drv.ambulance_type})
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               )}
 

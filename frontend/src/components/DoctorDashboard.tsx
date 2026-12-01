@@ -6,6 +6,7 @@ import {
   CalendarPlus,
   CheckCircle2,
   ClipboardList,
+  Database,
   Mic,
   MicOff,
   PhoneOff,
@@ -14,6 +15,7 @@ import {
   Sparkles,
   Stethoscope,
   Trash2,
+  UserPlus,
   Video,
   VideoOff,
 } from "lucide-react";
@@ -22,19 +24,24 @@ import { Appointment, Doctor, Medicine, PrescriptionItem } from "@/lib/types";
 
 interface DoctorDashboardProps {
   doctors: Doctor[];
+  selectedDoctorId: number | null;
+  onSelectDoctor: (id: number) => void;
   appointments: Appointment[];
   medicines: Medicine[];
   onRefresh: () => Promise<void>;
+  onOpenDataManager: (tab?: "reset" | "add", role?: "patient" | "doctor" | "driver") => void;
 }
 
 export function DoctorDashboard({
   doctors,
+  selectedDoctorId,
+  onSelectDoctor,
   appointments,
   medicines,
   onRefresh,
+  onOpenDataManager,
 }: DoctorDashboardProps) {
-  const [selectedDoctorId, setSelectedDoctorId] = useState<number>(doctors[0]?.id || 1);
-  const currentDoctor = doctors.find((d) => d.id === selectedDoctorId) || doctors[0];
+  const currentDoctor = doctors.find((d) => d.id === selectedDoctorId) || doctors[0] || null;
 
   const doctorQueue = appointments.filter((a) => a.doctor_id === (currentDoctor?.id || 1));
   const [activeApptId, setActiveApptId] = useState<number | null>(doctorQueue[0]?.id || null);
@@ -143,6 +150,39 @@ export function DoctorDashboard({
     callSeconds % 60
   ).padStart(2, "0")}`;
 
+  if (!currentDoctor) {
+    return (
+      <section className="rounded-2xl bg-white border border-[#E2E8F0] p-8 sm:p-10 text-center shadow-sm space-y-4">
+        <div className="w-14 h-14 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-center text-[#0284C7] mx-auto">
+          <Stethoscope className="w-7 h-7" />
+        </div>
+        <h2 className="text-xl font-bold text-[#0F172A]">No Doctors Added Yet</h2>
+        <p className="text-sm text-[#334155] max-w-md mx-auto">
+          Click &ldquo;Manage / Reset Data&rdquo; to add your own Doctor profile (NMC ID, specialty,
+          fee in ₹, and slots) or restore sample Bengaluru doctors.
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => onOpenDataManager("add", "doctor")}
+            className="px-5 py-2.5 rounded-xl bg-[#0284C7] hover:bg-sky-700 text-white text-sm font-bold inline-flex items-center gap-2"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>+ Add My Doctor</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenDataManager("reset", "doctor")}
+            className="px-5 py-2.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] text-sm font-bold inline-flex items-center gap-2"
+          >
+            <Database className="w-4 h-4 text-[#0D9488]" />
+            <span>Manage / Reset Data</span>
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl bg-white border border-[#E2E8F0] p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -154,8 +194,8 @@ export function DoctorDashboard({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <select
-                  value={currentDoctor?.id || 1}
-                  onChange={(e) => setSelectedDoctorId(Number(e.target.value))}
+                  value={currentDoctor.id}
+                  onChange={(e) => onSelectDoctor(Number(e.target.value))}
                   className="text-lg font-bold text-[#0F172A] bg-transparent border-b border-dashed border-[#CBD5E1] focus:outline-none"
                 >
                   {doctors.map((d) => (

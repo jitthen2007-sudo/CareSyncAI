@@ -24,6 +24,7 @@ interface DoctorDirectoryProps {
     symptomsSummary: string
   ) => Promise<void>;
   onOpenAISymptoms: () => void;
+  onOpenDataManager?: () => void;
 }
 
 export function DoctorDirectory({
@@ -31,6 +32,7 @@ export function DoctorDirectory({
   initialSchemeFilter = "All",
   onBookSlot,
   onOpenAISymptoms,
+  onOpenDataManager,
 }: DoctorDirectoryProps) {
   const [search, setSearch] = useState("");
   const [specialty, setSpecialty] = useState("All");
@@ -213,6 +215,27 @@ export function DoctorDirectory({
       </section>
 
       {/* Doctor Cards */}
+      {filteredDoctors.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-[#E2E8F0] p-8 text-center space-y-3 shadow-sm">
+          <h3 className="text-lg font-bold text-[#0F172A]">
+            {doctors.length === 0 ? "No Doctors Added Yet" : "No Matching Doctors Found"}
+          </h3>
+          <p className="text-sm text-[#334155]">
+            {doctors.length === 0
+              ? "Click 'Manage / Reset Data' to add your custom doctor or restore sample doctors."
+              : "Try clearing one of your filters above."}
+          </p>
+          {doctors.length === 0 && onOpenDataManager && (
+            <button
+              type="button"
+              onClick={onOpenDataManager}
+              className="px-4 py-2.5 rounded-xl bg-[#0D9488] text-white text-sm font-bold"
+            >
+              Manage / Reset Data
+            </button>
+          )}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {filteredDoctors.map((doc) => {
           const openSlots = doc.slots.filter((s) => !s.is_booked);
@@ -312,6 +335,7 @@ export function DoctorDirectory({
           );
         })}
       </div>
+      )}
 
       {/* Slot Confirmation Modal */}
       {selectedDoctor && selectedSlot && (

@@ -12,14 +12,15 @@ from .models import (
     MedicationReminder,
     Medicine,
     Patient,
+    PharmacyOrder,
     Prescription,
     SOSAlert,
 )
 
 
-def seed_database(db: Session) -> None:
-    """Populate realistic Bengaluru/Karnataka clinical data if database is empty."""
-    if db.query(Patient).first():
+def seed_database(db: Session, force: bool = False) -> None:
+    """Populate realistic Bengaluru/Karnataka clinical data if database is uninitialized."""
+    if not force and (db.query(Medicine).first() or db.query(Patient).first()):
         return
 
     today = date.today()
@@ -760,3 +761,54 @@ eGFR: 98 mL/min/1.73m2 (Ref: > 90)"""
     ]
     db.add_all(schemes)
     db.commit()
+
+
+def reset_database(db: Session, target: str = "all", mode: str = "empty") -> dict:
+    """Wipe database tables cleanly or restore realistic Bengaluru sample defaults."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    if mode == "empty":
+        if target in ("all", "activity", "patients"):
+            db.query(Appointment).delete()
+            db.query(Prescription).delete()
+            db.query(MedicationReminder).delete()
+            db.query(MedicalReport).delete()
+            db.query(PharmacyOrder).delete()
+            db.query(SOSAlert).delete()
+        if target in ("all", "activity"):
+            db.query(BloodRequest).delete()
+            for doc in db.query(Doctor).all():
+                doc.slots = [{**s, "is_booked": False} for s in (doc.slots or [])]
+                flag_modified(doc, "slots")
+            for drv in db.query(AmbulanceDriver).all():
+                drv.duty_status = "Available"
+        if target in ("all", "doctors"):
+            db.query(Appointment).delete()
+            db.query(Prescription).delete()
+            db.query(Doctor).delete()
+        if target in ("all", "ambulances"):
+            db.query(SOSAlert).delete()
+            db.query(AmbulanceDriver).delete()
+        if target in ("all", "patients"):
+            db.query(Patient).delete()
+        db.commit()
+        return {"status": "wiped", "target": target, "mode": mode}
+
+    # mode == "default_seed": clean restore of sample Bengaluru clinical dataset
+    db.query(Appointment).delete()
+    db.query(Prescription).delete()
+    db.query(MedicationReminder).delete()
+    db.query(MedicalReport).delete()
+    db.query(PharmacyOrder).delete()
+    db.query(SOSAlert).delete()
+    db.query(BloodRequest).delete()
+    db.query(Patient).delete()
+    db.query(Doctor).delete()
+    db.query(AmbulanceDriver).delete()
+    db.query(Medicine).delete()
+    db.query(BloodStock).delete()
+    db.query(DonationCamp).delete()
+    db.query(InsuranceScheme).delete()
+    db.commit()
+    seed_database(db, force=True)
+    return {"status": "restored_default_seed", "target": target, "mode": mode}

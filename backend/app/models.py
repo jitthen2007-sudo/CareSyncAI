@@ -21,6 +21,7 @@ class Patient(Base):
     address = Column(String(255), nullable=False)
     city = Column(String(80), default="Bengaluru, Karnataka")
     insurance_scheme = Column(String(120), default="Ayushman Bharat PM-JAY")
+    preferred_language = Column(String(40), default="English")
 
 
 class Doctor(Base):

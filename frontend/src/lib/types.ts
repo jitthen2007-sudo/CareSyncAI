@@ -31,6 +31,7 @@ export interface Patient {
   address: string;
   city: string;
   insurance_scheme: string;
+  preferred_language?: string;
 }
 
 export interface Doctor {
