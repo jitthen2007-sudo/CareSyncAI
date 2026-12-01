@@ -255,6 +255,21 @@ def seed_database(db: Session, force: bool = False) -> None:
     db.merge(SystemFlag(key="hospitals_seeded_v2", value="true"))
     db.commit()
 
+    # Keep PostgreSQL serial sequences synchronized after seeding explicit IDs
+    if db.bind and db.bind.dialect.name == "postgresql":
+        from sqlalchemy import text
+
+        for tbl in ("hospitals", "medicines", "blood_stock", "donation_camps", "insurance_schemes"):
+            try:
+                db.execute(
+                    text(
+                        f"SELECT setval(pg_get_serial_sequence('{tbl}', 'id'), COALESCE((SELECT MAX(id) FROM {tbl}), 1))"
+                    )
+                )
+            except Exception:
+                pass
+        db.commit()
+
 
 def reset_database(db: Session, target: str = "all", mode: str = "empty") -> dict:
     """Wipe user/activity tables cleanly; hospitals & reference catalogs stay intact."""

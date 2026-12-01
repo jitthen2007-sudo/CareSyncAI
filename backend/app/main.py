@@ -4,6 +4,7 @@ import hashlib
 import io
 import math
 import secrets
+import threading
 from typing import List, Optional
 
 from dotenv import load_dotenv
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from .ai_service import analyze_symptoms, explain_medical_report
-from .database import Base, SessionLocal, engine, get_db, is_sqlite
+from .database import Base, IS_SERVERLESS, SessionLocal, engine, get_db, is_sqlite
 from .models import (
     AmbulanceDriver,
     Appointment,
@@ -96,35 +97,53 @@ def _issue_token(role: str, user_id: int) -> str:
     return f"cs-{role}-{user_id}-{secrets.token_hex(12)}"
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    if is_sqlite:
+_db_init_lock = threading.Lock()
+_db_initialized = False
+
+
+def ensure_db_initialized(force: bool = False) -> None:
+    global _db_initialized
+    if _db_initialized and not force:
+        return
+    with _db_init_lock:
+        if _db_initialized and not force:
+            return
+        Base.metadata.create_all(bind=engine)
+        migrations = [
+            ("patients", "password_hash", "VARCHAR(200) DEFAULT ''"),
+            ("patients", "preferred_language", "VARCHAR(40) DEFAULT 'English'"),
+            ("doctors", "password_hash", "VARCHAR(200) DEFAULT ''"),
+            ("doctors", "hospital_id", "INTEGER"),
+            ("appointments", "hospital_id", "INTEGER"),
+            ("appointments", "preferred_language", "VARCHAR(40) DEFAULT 'English'"),
+            ("appointments", "specialist_required", "VARCHAR(80) DEFAULT ''"),
+            ("ambulance_drivers", "password_hash", "VARCHAR(200) DEFAULT ''"),
+            ("ambulance_drivers", "hospital_id", "INTEGER"),
+        ]
         try:
             with engine.connect() as conn:
-                migrations = [
-                    ("patients", "password_hash", "VARCHAR(200) DEFAULT ''"),
-                    ("patients", "preferred_language", "VARCHAR(40) DEFAULT 'English'"),
-                    ("doctors", "password_hash", "VARCHAR(200) DEFAULT ''"),
-                    ("doctors", "hospital_id", "INTEGER"),
-                    ("appointments", "hospital_id", "INTEGER"),
-                    ("appointments", "preferred_language", "VARCHAR(40) DEFAULT 'English'"),
-                    ("appointments", "specialist_required", "VARCHAR(80) DEFAULT ''"),
-                    ("ambulance_drivers", "password_hash", "VARCHAR(200) DEFAULT ''"),
-                    ("ambulance_drivers", "hospital_id", "INTEGER"),
-                ]
-                for table, col, ddl in migrations:
-                    cols = [r[1] for r in conn.execute(text(f"PRAGMA table_info({table})"))]
-                    if cols and col not in cols:
-                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+                if is_sqlite:
+                    for table, col, ddl in migrations:
+                        cols = [r[1] for r in conn.execute(text(f"PRAGMA table_info({table})"))]
+                        if cols and col not in cols:
+                            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+                else:
+                    for table, col, ddl in migrations:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {ddl}"))
                 conn.commit()
         except Exception:
             pass
-    db = SessionLocal()
-    try:
-        seed_database(db)
-    finally:
-        db.close()
+        db = SessionLocal()
+        try:
+            seed_database(db)
+        finally:
+            db.close()
+        _db_initialized = True
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    ensure_db_initialized(force=True)
     yield
 
 
@@ -147,6 +166,8 @@ app.add_middleware(
 
 @app.middleware("http")
 async def add_no_cache_headers(request: Request, call_next):
+    if not _db_initialized:
+        ensure_db_initialized()
     response = await call_next(request)
     if request.method in ("GET", "HEAD", "POST", "PATCH"):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
@@ -286,7 +307,13 @@ def _default_doctor_slots(seed_key: str) -> list:
 
 @app.get("/api/health")
 def health_check():
-    return {"status": "ok", "service": "CareSync API", "region": "Bengaluru, IN"}
+    return {
+        "status": "ok",
+        "service": "CareSync API",
+        "region": "Bengaluru, IN",
+        "database": "postgresql" if not is_sqlite else "sqlite",
+        "ephemeral_warning": bool(is_sqlite and IS_SERVERLESS),
+    }
 
 
 # -------------------- HOSPITALS DIRECTORY --------------------

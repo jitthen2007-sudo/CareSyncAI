@@ -1,38 +1,52 @@
+import logging
 import os
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 
+logger = logging.getLogger("caresync.db")
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_SQLITE_URL = f"sqlite:///{os.path.join(BASE_DIR, 'caresync.db')}"
+IS_SERVERLESS = bool(
+    os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or os.getenv("AWS_LAMBDA_FUNCTION_NAME")
+)
+DEFAULT_SQLITE_URL = (
+    "sqlite:////tmp/caresync.db"
+    if IS_SERVERLESS
+    else f"sqlite:///{os.path.join(BASE_DIR, 'caresync.db')}"
+)
 
 RAW_DATABASE_URL = (
     os.getenv("DATABASE_URL")
     or os.getenv("POSTGRES_URL")
     or os.getenv("POSTGRES_PRISMA_URL")
+    or os.getenv("POSTGRES_URL_NON_POOLING")
+    or os.getenv("NEON_DATABASE_URL")
     or ""
 ).strip()
 
-IS_SERVERLESS = bool(
-    os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or os.getenv("AWS_LAMBDA_FUNCTION_NAME")
-)
-
 if not RAW_DATABASE_URL:
     if IS_SERVERLESS:
-        raise RuntimeError(
-            "DATABASE_URL (PostgreSQL) is required in serverless/Vercel deployments so all containers share one database."
+        logger.warning(
+            "DATABASE_URL is not set on serverless environment; falling back to /tmp/caresync.db. "
+            "Configure a PostgreSQL DATABASE_URL in Vercel settings for cross-container persistence."
         )
     RAW_DATABASE_URL = DEFAULT_SQLITE_URL
 
-if RAW_DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = RAW_DATABASE_URL.replace("postgres://", "postgresql://", 1)
-else:
-    DATABASE_URL = RAW_DATABASE_URL
 
+def _normalize_db_url(raw: str) -> str:
+    url = raw.replace("postgres://", "postgresql://", 1) if raw.startswith("postgres://") else raw
+    if url.startswith("postgresql"):
+        parsed = urlparse(url)
+        # Strip Prisma/Supabase pooler params rejected by psycopg2
+        blocked_params = {"pgbouncer", "connection_limit", "pool_timeout", "schema", "supa"}
+        filtered_qs = [(k, v) for k, v in parse_qsl(parsed.query) if k.lower() not in blocked_params]
+        return urlunparse(parsed._replace(query=urlencode(filtered_qs)))
+    return url
+
+
+DATABASE_URL = _normalize_db_url(RAW_DATABASE_URL)
 is_sqlite = DATABASE_URL.startswith("sqlite")
-if is_sqlite and IS_SERVERLESS:
-    raise RuntimeError(
-        "SQLite is not supported in serverless/Vercel deployments because each container has ephemeral storage. Configure PostgreSQL DATABASE_URL."
-    )
 
 connect_args = {"check_same_thread": False, "timeout": 30} if is_sqlite else {}
 engine_kwargs = {"connect_args": connect_args, "pool_pre_ping": True}
