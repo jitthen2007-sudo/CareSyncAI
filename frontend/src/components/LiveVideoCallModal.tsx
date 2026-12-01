@@ -44,12 +44,12 @@ export function LiveVideoCallModal({
 
     const myId =
       participantRole === "doctor"
-        ? `caresync-doc-${appointment.id}`
-        : `caresync-pat-${appointment.id}`;
+        ? `caresync-appt-${appointment.id}-doctor-${appointment.doctor_id}`
+        : `caresync-appt-${appointment.id}-patient-${appointment.patient_id}`;
     const targetId =
       participantRole === "doctor"
-        ? `caresync-pat-${appointment.id}`
-        : `caresync-doc-${appointment.id}`;
+        ? `caresync-appt-${appointment.id}-patient-${appointment.patient_id}`
+        : `caresync-appt-${appointment.id}-doctor-${appointment.doctor_id}`;
     const apptPatientName = appointment.patient_name || "Patient";
     const apptDoctorName = appointment.doctor_name || "Doctor";
 
@@ -182,8 +182,8 @@ export function LiveVideoCallModal({
 
   const myRoomId =
     participantRole === "doctor"
-      ? `caresync-doc-${appointment.id}`
-      : `caresync-pat-${appointment.id}`;
+      ? `caresync-appt-${appointment.id}-doctor-${appointment.doctor_id}`
+      : `caresync-appt-${appointment.id}-patient-${appointment.patient_id}`;
 
   const timerLabel = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(
     elapsed % 60

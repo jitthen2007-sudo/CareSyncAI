@@ -3,11 +3,27 @@ from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JS
 from .database import Base
 
 
+class Hospital(Base):
+    __tablename__ = "hospitals"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(160), nullable=False)
+    hospital_type = Column(String(30), nullable=False)  # Government | Private
+    area = Column(String(140), nullable=False)
+    address = Column(String(255), nullable=False)
+    status = Column(String(30), default="Available")  # Available | Unavailable
+    unavailable_reason = Column(String(160), default="")
+    specialties = Column(JSON, default=list)
+    accepted_schemes = Column(JSON, default=list)
+    recommended_hospital_id = Column(Integer, nullable=True)
+
+
 class Patient(Base):
     __tablename__ = "patients"
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(120), nullable=False)
+    password_hash = Column(String(200), nullable=False, default="")
     age = Column(Integer, nullable=False)
     gender = Column(String(20), nullable=False)
     phone = Column(String(20), nullable=False)
@@ -29,6 +45,8 @@ class Doctor(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(120), nullable=False)
+    password_hash = Column(String(200), nullable=False, default="")
+    hospital_id = Column(Integer, ForeignKey("hospitals.id"), nullable=True)
     specialty = Column(String(80), nullable=False, index=True)
     qualifications = Column(String(160), nullable=False)
     registration_number = Column(String(40), nullable=False)
@@ -37,8 +55,8 @@ class Doctor(Base):
     languages = Column(JSON, default=list)
     consultation_fee_inr = Column(Integer, nullable=False)
     availability_status = Column(String(30), default="Online")
-    rating = Column(Float, default=4.8)
-    experience_years = Column(Integer, default=10)
+    rating = Column(Float, default=4.9)
+    experience_years = Column(Integer, default=8)
     accepted_schemes = Column(JSON, default=list)
     slots = Column(JSON, default=list)
 
@@ -53,6 +71,7 @@ class Appointment(Base):
     id = Column(Integer, primary_key=True, index=True)
     patient_id = Column(Integer, ForeignKey("patients.id"), nullable=False)
     doctor_id = Column(Integer, ForeignKey("doctors.id"), nullable=False)
+    hospital_id = Column(Integer, ForeignKey("hospitals.id"), nullable=True)
     slot_date = Column(String(20), nullable=False)
     slot_time = Column(String(20), nullable=False)
     status = Column(String(30), default="Scheduled")
@@ -110,6 +129,8 @@ class AmbulanceDriver(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(120), nullable=False)
+    password_hash = Column(String(200), nullable=False, default="")
+    hospital_id = Column(Integer, ForeignKey("hospitals.id"), nullable=True)
     phone = Column(String(20), nullable=False)
     vehicle_number = Column(String(30), nullable=False)
     ambulance_type = Column(String(60), nullable=False)

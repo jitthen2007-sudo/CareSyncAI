@@ -40,6 +40,7 @@ export function DriverDashboard({
 }: DriverDashboardProps) {
   const currentDriver = drivers.find((d) => d.id === selectedDriverId) || drivers[0] || null;
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState("");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const lastActiveCountRef = useRef<number>(
     sosAlerts.filter((s) => s.status === "Active").length
@@ -82,12 +83,20 @@ export function DriverDashboard({
   async function handleAcceptAndDispatch(sosId: number) {
     if (!currentDriver) return;
     setUpdatingId(sosId);
+    setActionError("");
     try {
       await api.acceptSOS(sosId, {
         driver_id: currentDriver.id,
         driver_name: currentDriver.name,
         vehicle_number: currentDriver.vehicle_number,
       });
+      await onRefresh();
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "This SOS dispatch was already claimed by another ambulance."
+      );
       await onRefresh();
     } finally {
       setUpdatingId(null);
@@ -97,8 +106,12 @@ export function DriverDashboard({
   async function handleSOSAction(sosId: number, status: SOSAlert["status"]) {
     if (!currentDriver) return;
     setUpdatingId(sosId);
+    setActionError("");
     try {
       await api.updateSOSStatus(sosId, { driver_id: currentDriver.id, status });
+      await onRefresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to update SOS status.");
       await onRefresh();
     } finally {
       setUpdatingId(null);
@@ -146,17 +159,23 @@ export function DriverDashboard({
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={currentDriver.id}
-                onChange={(e) => onSelectDriver(Number(e.target.value))}
-                className="text-lg font-bold text-[#0F172A] bg-transparent border-b border-dashed border-[#CBD5E1] focus:outline-none"
-              >
-                {drivers.map((drv) => (
-                  <option key={drv.id} value={drv.id}>
-                    {drv.name} · {drv.vehicle_number}
-                  </option>
-                ))}
-              </select>
+              {drivers.length > 1 ? (
+                <select
+                  value={currentDriver.id}
+                  onChange={(e) => onSelectDriver(Number(e.target.value))}
+                  className="text-lg font-bold text-[#0F172A] bg-transparent border-b border-dashed border-[#CBD5E1] focus:outline-none"
+                >
+                  {drivers.map((drv) => (
+                    <option key={drv.id} value={drv.id}>
+                      {drv.name} · {drv.vehicle_number}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <h1 className="text-lg sm:text-xl font-bold text-[#0F172A] tabular-nums">
+                  {currentDriver.name} · {currentDriver.vehicle_number}
+                </h1>
+              )}
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#0284C7] border border-sky-200">
                 {currentDriver?.ambulance_type}
               </span>
@@ -206,6 +225,18 @@ export function DriverDashboard({
       </section>
 
       <section className="space-y-4">
+        {actionError && (
+          <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-semibold text-[#DC2626] flex items-center justify-between gap-3">
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError("")}
+              className="text-xs underline font-bold"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         {sosAlerts.some((s) => s.status === "Active") && (
           <div className="rounded-2xl bg-[#DC2626] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-md animate-pulse">
             <div className="flex items-center gap-2.5 text-sm font-extrabold">

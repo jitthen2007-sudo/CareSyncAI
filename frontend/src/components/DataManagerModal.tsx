@@ -15,12 +15,13 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { AmbulanceDriver, Doctor, Patient, UserRole } from "@/lib/types";
+import { AmbulanceDriver, Doctor, Hospital, Patient, UserRole } from "@/lib/types";
 
 interface DataManagerModalProps {
   open: boolean;
   initialTab?: "reset" | "add";
   initialFormRole?: UserRole;
+  hospitals?: Hospital[];
   onClose: () => void;
   onDataReset: () => Promise<void>;
   onPatientCreated: (patient: Patient) => Promise<void>;
@@ -32,6 +33,7 @@ export function DataManagerModal({
   open,
   initialTab = "reset",
   initialFormRole = "patient",
+  hospitals = [],
   onClose,
   onDataReset,
   onPatientCreated,
@@ -68,20 +70,22 @@ export function DataManagerModal({
 
   // Doctor form state
   const [dName, setDName] = useState("");
+  const [dHospitalId, setDHospitalId] = useState<number>(1);
   const [dSpec, setDSpec] = useState("General Physician");
   const [dNmc, setDNmc] = useState("NMC-88201");
   const [dLangs, setDLangs] = useState("English, Kannada, Hindi");
   const [dFee, setDFee] = useState(600);
-  const [dHospital, setDHospital] = useState("CareSync Clinic, Indiranagar, Bengaluru");
+  const [dHospital, setDHospital] = useState("Victoria Hospital (BMCRI)");
   const [dSchemes, setDSchemes] = useState("Ayushman Bharat PM-JAY, ABHA Cashless");
   const [dSlots, setDSlots] = useState("10:30 AM, 02:30 PM, 05:00 PM");
 
   // Ambulance form state
   const [aName, setAName] = useState("");
+  const [aHospitalId, setAHospitalId] = useState<number>(1);
   const [aPhone, setAPhone] = useState("+91 98455 ");
   const [aVehicle, setAVehicle] = useState("KA-01-EM-");
   const [aType, setAType] = useState("ALS Cardiac ICU");
-  const [aBase, setABase] = useState("Indiranagar, Bengaluru");
+  const [aBase, setABase] = useState("Victoria Hospital (BMCRI)");
   const [aStatus, setAStatus] = useState<"Available" | "En Route" | "Busy">("Available");
 
   if (!open) return null;
@@ -143,13 +147,15 @@ export function DataManagerModal({
     setError("");
     setFeedback("");
     try {
+      const selectedHosp = hospitals.find((h) => h.id === dHospitalId);
       const created = await api.createDoctor({
+        hospital_id: dHospitalId || undefined,
         name: dName.trim(),
         specialty: dSpec,
         registration_number: dNmc.trim(),
         languages: dLangs.split(",").map((s) => s.trim()).filter(Boolean),
         consultation_fee_inr: Number(dFee) || 500,
-        hospital_name: dHospital.trim(),
+        hospital_name: selectedHosp?.name || dHospital.trim(),
         accepted_schemes: dSchemes.split(",").map((s) => s.trim()).filter(Boolean),
         slot_times: dSlots.split(",").map((s) => s.trim()).filter(Boolean),
       });
@@ -170,12 +176,14 @@ export function DataManagerModal({
     setError("");
     setFeedback("");
     try {
+      const selectedHosp = hospitals.find((h) => h.id === aHospitalId);
       const created = await api.createAmbulance({
+        hospital_id: aHospitalId || undefined,
         name: aName.trim(),
         phone: aPhone.trim(),
         vehicle_number: aVehicle.trim(),
         ambulance_type: aType,
-        base_location: aBase.trim(),
+        base_location: selectedHosp?.name || aBase.trim(),
         duty_status: aStatus,
       });
       await onDriverCreated(created);
@@ -360,11 +368,11 @@ export function DataManagerModal({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => runReset("all", "default_seed", "Restored realistic Bengaluru sample demo data!")}
+                    onClick={() => runReset("all", "default_seed", "Reset Bengaluru Hospitals directory and cleared all user accounts!")}
                     className="py-3.5 px-4 rounded-xl border-2 border-[#0D9488] bg-white hover:bg-teal-50 text-[#0D9488] font-bold text-sm flex items-center justify-center gap-2"
                   >
                     {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                    <span>Restore Sample Demo Data</span>
+                    <span>Reset Hospitals & Clear Accounts</span>
                   </button>
                 </div>
               </div>
@@ -561,14 +569,33 @@ export function DataManagerModal({
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-[#334155] mb-1">Hospital / Clinic Name</label>
-                    <input
-                      type="text"
-                      required
-                      value={dHospital}
-                      onChange={(e) => setDHospital(e.target.value)}
-                      className="w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-sm"
-                    />
+                    <label className="block text-xs font-bold text-[#334155] mb-1">Affiliated Hospital</label>
+                    {hospitals.length > 0 ? (
+                      <select
+                        value={dHospitalId}
+                        onChange={(e) => {
+                          const id = Number(e.target.value);
+                          setDHospitalId(id);
+                          const found = hospitals.find((h) => h.id === id);
+                          if (found) setDHospital(found.name);
+                        }}
+                        className="w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-sm"
+                      >
+                        {hospitals.map((h) => (
+                          <option key={h.id} value={h.id}>
+                            {h.name} ({h.hospital_type})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        required
+                        value={dHospital}
+                        onChange={(e) => setDHospital(e.target.value)}
+                        className="w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-sm"
+                      />
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-[#334155] mb-1">Languages Spoken</label>
@@ -657,14 +684,33 @@ export function DataManagerModal({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[#334155] mb-1">Hospital Base / Area</label>
-                    <input
-                      type="text"
-                      required
-                      value={aBase}
-                      onChange={(e) => setABase(e.target.value)}
-                      className="w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-sm"
-                    />
+                    <label className="block text-xs font-bold text-[#334155] mb-1">Base Hospital / Area</label>
+                    {hospitals.length > 0 ? (
+                      <select
+                        value={aHospitalId}
+                        onChange={(e) => {
+                          const id = Number(e.target.value);
+                          setAHospitalId(id);
+                          const found = hospitals.find((h) => h.id === id);
+                          if (found) setABase(found.name);
+                        }}
+                        className="w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-sm"
+                      >
+                        {hospitals.map((h) => (
+                          <option key={h.id} value={h.id}>
+                            {h.name} ({h.area})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        required
+                        value={aBase}
+                        onChange={(e) => setABase(e.target.value)}
+                        className="w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-sm"
+                      />
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-[#334155] mb-1">Duty Status</label>

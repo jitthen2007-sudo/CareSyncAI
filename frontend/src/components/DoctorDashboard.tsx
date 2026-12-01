@@ -45,7 +45,9 @@ export function DoctorDashboard({
 }: DoctorDashboardProps) {
   const currentDoctor = doctors.find((d) => d.id === selectedDoctorId) || doctors[0] || null;
 
-  const doctorQueue = appointments.filter((a) => a.doctor_id === (currentDoctor?.id || 1));
+  const doctorQueue = currentDoctor
+    ? appointments.filter((a) => a.doctor_id === currentDoctor.id)
+    : [];
   const [activeApptId, setActiveApptId] = useState<number | null>(doctorQueue[0]?.id || null);
   const activeAppt = doctorQueue.find((a) => a.id === activeApptId) || doctorQueue[0] || null;
 
@@ -195,17 +197,26 @@ export function DoctorDashboard({
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <select
-                  value={currentDoctor.id}
-                  onChange={(e) => onSelectDoctor(Number(e.target.value))}
-                  className="text-lg font-bold text-[#0F172A] bg-transparent border-b border-dashed border-[#CBD5E1] focus:outline-none"
-                >
-                  {doctors.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} ({d.specialty})
-                    </option>
-                  ))}
-                </select>
+                {doctors.length > 1 ? (
+                  <select
+                    value={currentDoctor.id}
+                    onChange={(e) => onSelectDoctor(Number(e.target.value))}
+                    className="text-lg font-bold text-[#0F172A] bg-transparent border-b border-dashed border-[#CBD5E1] focus:outline-none"
+                  >
+                    {doctors.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} ({d.specialty})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <h1 className="text-lg sm:text-xl font-bold text-[#0F172A]">
+                    {currentDoctor.name}{" "}
+                    <span className="text-sm font-semibold text-[#334155]">
+                      ({currentDoctor.specialty})
+                    </span>
+                  </h1>
+                )}
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#0284C7] border border-sky-200 tabular-nums">
                   NMC / {currentDoctor?.registration_number}
                 </span>

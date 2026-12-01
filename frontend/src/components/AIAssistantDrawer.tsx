@@ -19,6 +19,7 @@ import { AIReportExplanation, AISymptomResponse, MedicalReport, SlotItem } from 
 
 interface AIAssistantDrawerProps {
   open: boolean;
+  patientId?: number | null;
   initialTab?: "symptoms" | "report";
   initialReport?: MedicalReport | null;
   vaultReports: MedicalReport[];
@@ -39,6 +40,7 @@ type SpeechRecognitionLike = {
 
 export function AIAssistantDrawer({
   open,
+  patientId = null,
   initialTab = "symptoms",
   initialReport = null,
   vaultReports,
@@ -134,7 +136,7 @@ export function AIAssistantDrawer({
     setBookingSuccess("");
     setSymptomLoading(true);
     try {
-      const res = await api.analyzeSymptoms(query, 1);
+      const res = await api.analyzeSymptoms(query, patientId ?? undefined);
       setSymptomResult(res);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to analyze symptoms");

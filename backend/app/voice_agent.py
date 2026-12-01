@@ -729,6 +729,24 @@ async def run_voice_agent(
     # Default: Symptom Intake & Doctor Match -> Ask Aloud Before Booking!
     bridge = _translate_symptoms_to_english(message)
     search_res = _exec_search_doctors(db, bridge["specialty"], "")
+    if not search_res["doctors"]:
+        spoken = _localized_text(
+            lang,
+            f"I noted your symptoms for a {bridge['specialty']}. No doctors are currently signed up in the network yet — please ask a doctor to sign up first.",
+            f"{bridge['specialty']} ಗಾಗಿ ನಿಮ್ಮ ಲಕ್ಷಣಗಳನ್ನು ಗುರುತಿಸಿದ್ದೇನೆ. ಸದ್ಯಕ್ಕೆ ಯಾವುದೇ ವೈದ್ಯರು ನೋಂದಾಯಿಸಿಕೊಂಡಿಲ್ಲ.",
+            f"{bridge['specialty']} மருத்துவருக்காக உங்கள் அறிகுறிகளைக் குறித்துள்ளேன். தற்போது மருத்துவர்கள் யாரும் பதிவு செய்யவில்லை.",
+            f"मैंने {bridge['specialty']} के लिए आपके लक्षण नोट कर लिए हैं। अभी कोई डॉक्टर नेटवर्क में पंजीकृत नहीं है।",
+        )
+        return {
+            "spoken_reply": spoken,
+            "language": lang,
+            "ai_provider": "CareSync Sahayak Clinical Bridge",
+            "executed_tool": "search_doctors",
+            "visual_cards": [],
+            "pending_confirmation": None,
+            "english_clinical_summary": bridge["english_summary"],
+            "disclaimer": disclaimer,
+        }
     best_doc = search_res["doctors"][0]
     next_slot_time = best_doc["next_slot"]["time"] if best_doc.get("next_slot") else "02:30 PM"
 

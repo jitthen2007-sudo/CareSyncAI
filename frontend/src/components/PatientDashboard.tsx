@@ -5,6 +5,7 @@ import {
   Activity,
   Ambulance,
   Bell,
+  Building2,
   Calendar,
   Check,
   Clock,
@@ -201,20 +202,6 @@ export function PatientDashboard({
               <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A]">
                 Namaskara, {patient.name}
               </h1>
-              {patients.length > 1 && (
-                <select
-                  value={patient.id}
-                  onChange={(e) => onSelectPatient(Number(e.target.value))}
-                  aria-label="Switch Active Patient"
-                  className="text-xs font-bold px-2.5 py-1 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] text-[#0F172A]"
-                >
-                  {patients.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      Switch: {p.name}
-                    </option>
-                  ))}
-                </select>
-              )}
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-[#0D9488] border border-teal-200 tabular-nums">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 ABHA: {patient.abha_id}
@@ -242,7 +229,19 @@ export function PatientDashboard({
           </div>
         </div>
 
-        <div className="mt-5 pt-5 border-t border-[#E2E8F0] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="mt-5 pt-5 border-t border-[#E2E8F0] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate("hospitals")}
+            className="flex items-center gap-2.5 p-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-left shadow-sm transition-colors"
+          >
+            <Building2 className="w-5 h-5 shrink-0" />
+            <div>
+              <div className="text-xs font-extrabold">Browse Hospitals</div>
+              <div className="text-xs text-teal-100">Bengaluru Directory</div>
+            </div>
+          </button>
+
           <button
             type="button"
             onClick={() => onNavigate("doctors")}
@@ -324,7 +323,7 @@ export function PatientDashboard({
 
           {appointments.length === 0 ? (
             <div className="p-6 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-center text-sm text-[#334155]">
-              No appointments scheduled yet. Click &ldquo;Book Consultation&rdquo; to select a slot.
+              No appointments scheduled yet. Click &ldquo;Browse Hospitals&rdquo; or &ldquo;Book Consultation&rdquo; to book with an available doctor.
             </div>
           ) : (
             <div className="space-y-3">

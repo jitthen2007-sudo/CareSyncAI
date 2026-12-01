@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ActiveUserSession, AUTH_STORAGE_KEY } from "@/lib/types";
+import { AUTH_STORAGE_KEY, StoredAuthSession } from "@/lib/types";
 
 export default function HomePage() {
   const router = useRouter();
@@ -11,21 +11,16 @@ export default function HomePage() {
   useEffect(() => {
     let target = "/login";
     try {
-      const raw =
-        localStorage.getItem(AUTH_STORAGE_KEY) ||
-        localStorage.getItem("caresync_active_user");
+      const raw = sessionStorage.getItem(AUTH_STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as ActiveUserSession;
-        if (parsed?.role === "patient") {
-          target = "/patient";
-        } else if (parsed?.role === "doctor") {
-          target = "/doctor";
-        } else if (parsed?.role === "driver") {
-          target = "/ambulance";
-        }
+        const parsed = JSON.parse(raw) as StoredAuthSession;
+        const role = parsed?.user?.role;
+        if (role === "patient") target = "/patient";
+        else if (role === "doctor") target = "/doctor";
+        else if (role === "driver") target = "/ambulance";
       }
     } catch {
-      // Ignore malformed localStorage
+      // Ignore malformed sessionStorage
     }
     setIsHydrated(true);
     router.replace(target);
@@ -36,7 +31,7 @@ export default function HomePage() {
       <div className="text-center space-y-3">
         <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 mx-auto animate-pulse" />
         <p className="text-base font-semibold text-[#0F172A]">
-          {isHydrated ? "Redirecting to your CareSync workspace..." : "Restoring your CareSync session..."}
+          {isHydrated ? "Opening CareSync..." : "Checking active session..."}
         </p>
       </div>
     </div>

@@ -256,13 +256,17 @@ export function SahayakVoiceMode({ patient, onDataChanged }: SahayakVoiceModePro
   async function sendToVoiceAgent(text: string, confirmFlag = false) {
     const clean = text.trim();
     if (!clean) return;
+    if (!patient?.id) {
+      setMicWarning("Please sign in as a Patient first.");
+      return;
+    }
     setProcessing(true);
     setMicWarning("");
     try {
       const res = await api.voiceAgent({
         message: clean,
         language: langRef.current,
-        patient_id: patient?.id || 1,
+        patient_id: patient.id,
         confirm_pending: confirmFlag,
         pending_action: pendingAction,
       });

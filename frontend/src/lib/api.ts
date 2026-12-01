@@ -8,6 +8,7 @@ import type {
   BloodStock,
   Doctor,
   DonationCamp,
+  Hospital,
   InsuranceScheme,
   MedicalReport,
   MedicationReminder,
@@ -17,6 +18,7 @@ import type {
   Prescription,
   PrescriptionItem,
   SOSAlert,
+  StoredAuthSession,
   VoiceAgentResponse,
 } from "./types";
 
@@ -47,6 +49,51 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getHospitals: (params?: { hospital_type?: string; available_only?: boolean; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.hospital_type) qs.set("hospital_type", params.hospital_type);
+    if (params?.available_only) qs.set("available_only", "true");
+    if (params?.search) qs.set("search", params.search);
+    const s = qs.toString();
+    return request<Hospital[]>(`/api/hospitals${s ? `?${s}` : ""}`);
+  },
+  getHospitalDoctors: (hospitalId: number) =>
+    request<Doctor[]>(`/api/hospitals/${hospitalId}/doctors`),
+  authSignup: (payload: {
+    name: string;
+    password: string;
+    role: "patient" | "doctor" | "driver" | "ambulance";
+    age?: number;
+    gender?: string;
+    blood_group?: string;
+    phone?: string;
+    allergies?: string[];
+    chronic_conditions?: string[];
+    preferred_language?: string;
+    insurance_scheme?: string;
+    hospital_id?: number;
+    specialty?: string;
+    registration_number?: string;
+    languages?: string[];
+    consultation_fee_inr?: number;
+    accepted_schemes?: string[];
+    vehicle_number?: string;
+    ambulance_type?: string;
+    base_location?: string;
+  }) =>
+    request<StoredAuthSession>("/api/auth/signup", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  authLogin: (payload: {
+    identifier: string;
+    password: string;
+    role: "patient" | "doctor" | "driver" | "ambulance";
+  }) =>
+    request<StoredAuthSession>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   enterRole: (payload: {
     name: string;
     role: "patient" | "doctor" | "driver" | "ambulance";
@@ -94,6 +141,7 @@ export const api = {
     }),
   createDoctor: (payload: {
     id?: number;
+    hospital_id?: number;
     name: string;
     specialty: string;
     registration_number: string;
@@ -109,6 +157,7 @@ export const api = {
     }),
   createAmbulance: (payload: {
     id?: number;
+    hospital_id?: number;
     name: string;
     phone: string;
     vehicle_number: string;
@@ -129,7 +178,8 @@ export const api = {
   toggleReminder: (reminderId: number) =>
     request<MedicationReminder>(`/api/reminders/${reminderId}/toggle`, { method: "PATCH" }),
 
-  getPrescriptions: (patientId = 1) => request<Prescription[]>(`/api/patients/${patientId}/prescriptions`),
+  getPrescriptions: (patientId: number) =>
+    request<Prescription[]>(`/api/prescriptions?patient_id=${patientId}`),
   getReports: (patientId = 1) => request<MedicalReport[]>(`/api/patients/${patientId}/reports`),
 
   getDoctors: (params?: Record<string, string>) => {
@@ -157,6 +207,7 @@ export const api = {
   createAppointment: (payload: {
     patient_id: number;
     doctor_id: number;
+    hospital_id?: number;
     slot_id?: string;
     slot_date: string;
     slot_time: string;
@@ -265,7 +316,7 @@ export const api = {
     return request<InsuranceScheme[]>(`/api/insurance/schemes${qs ? `?${qs}` : ""}`);
   },
 
-  analyzeSymptoms: (text: string, patient_id = 1) =>
+  analyzeSymptoms: (text: string, patient_id?: number) =>
     request<AISymptomResponse>("/api/ai/symptoms", {
       method: "POST",
       body: JSON.stringify({ text, patient_id }),

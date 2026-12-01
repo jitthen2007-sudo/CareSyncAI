@@ -3,7 +3,7 @@
 import React from "react";
 import {
   Activity,
-  Ambulance,
+  Building2,
   Database,
   Droplets,
   LogOut,
@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   Sparkles,
   Stethoscope,
-  User,
   X,
 } from "lucide-react";
 import { AppSection, UserRole } from "@/lib/types";
@@ -21,7 +20,6 @@ import { CareSyncLogo } from "./CareSyncLogo";
 interface NavbarProps {
   role: UserRole;
   signedInLabel: string;
-  onRoleChange: (role: UserRole) => void;
   onLogout: () => void;
   section: AppSection;
   onSectionChange: (section: AppSection) => void;
@@ -34,7 +32,6 @@ interface NavbarProps {
 export function Navbar({
   role,
   signedInLabel,
-  onRoleChange,
   onLogout,
   section,
   onSectionChange,
@@ -47,16 +44,11 @@ export function Navbar({
 
   const navItems: { id: AppSection; label: string; icon: React.ReactNode }[] = [
     { id: "dashboard", label: "Dashboard", icon: <Activity className="w-4 h-4" /> },
-    { id: "doctors", label: "Find Doctors", icon: <Stethoscope className="w-4 h-4" /> },
+    { id: "hospitals", label: "Hospitals", icon: <Building2 className="w-4 h-4" /> },
+    { id: "doctors", label: "Doctors", icon: <Stethoscope className="w-4 h-4" /> },
     { id: "pharmacy", label: "Pharmacy", icon: <Pill className="w-4 h-4" /> },
     { id: "blood-bank", label: "Blood Bank", icon: <Droplets className="w-4 h-4" /> },
-    { id: "insurance", label: "Schemes & ABHA", icon: <ShieldCheck className="w-4 h-4" /> },
-  ];
-
-  const roles: { id: UserRole; label: string; icon: React.ReactNode }[] = [
-    { id: "patient", label: "Patient", icon: <User className="w-4 h-4" /> },
-    { id: "doctor", label: "Doctor", icon: <Stethoscope className="w-4 h-4" /> },
-    { id: "driver", label: "Ambulance", icon: <Ambulance className="w-4 h-4" /> },
+    { id: "insurance", label: "Schemes", icon: <ShieldCheck className="w-4 h-4" /> },
   ];
 
   return (
@@ -93,43 +85,11 @@ export function Navbar({
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-2.5">
-            <div
-              className="hidden md:flex items-center bg-[#F8FAFC] p-1 rounded-xl border border-[#E2E8F0]"
-              aria-label="Role Switcher"
-            >
-              {roles.map((r) => {
-                const isSelected = role === r.id;
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => {
-                      onRoleChange(r.id);
-                      onSectionChange("dashboard");
-                    }}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      isSelected
-                        ? "bg-white text-[#0D9488] shadow-sm border border-[#E2E8F0]"
-                        : "text-[#334155] hover:text-[#0F172A]"
-                    }`}
-                  >
-                    {r.icon}
-                    <span>{r.label}</span>
-                    {r.id === "driver" && activeSOSCount > 0 && (
-                      <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[11px] bg-[#DC2626] text-white tabular-nums">
-                        {activeSOSCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
             <button
               type="button"
               onClick={onOpenDataManager}
               className="hidden sm:flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 text-[#334155] text-xs font-bold transition-colors"
-              title="Manage or Reset Demo Data"
+              title="Manage or Reset Data"
             >
               <Database className="w-3.5 h-3.5 text-[#0D9488]" />
               <span className="hidden 2xl:inline">Manage / Reset Data</span>
@@ -145,22 +105,29 @@ export function Navbar({
               <span className="hidden sm:inline">AI</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenSOS}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors"
-            >
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
-              </span>
-              <span>SOS</span>
-            </button>
+            {(role === "patient" || role === "driver") && (
+              <button
+                type="button"
+                onClick={onOpenSOS}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors"
+              >
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+                </span>
+                <span>SOS</span>
+                {role === "driver" && activeSOSCount > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[11px] bg-white text-[#DC2626] font-extrabold tabular-nums">
+                    {activeSOSCount}
+                  </span>
+                )}
+              </button>
+            )}
 
-            {/* Logged-in User Name • Role Pill + Switch / Logout */}
+            {/* Logged-in User Name • Role Pill + Logout */}
             <div className="hidden sm:flex items-center gap-1.5 pl-1">
               <span
-                className={`px-3 py-1.5 rounded-full text-xs font-extrabold border truncate max-w-[170px] ${
+                className={`px-3 py-1.5 rounded-full text-xs font-extrabold border truncate max-w-[180px] ${
                   role === "doctor"
                     ? "bg-sky-50 text-[#0284C7] border-sky-200"
                     : role === "driver"
@@ -177,7 +144,7 @@ export function Navbar({
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-bold shrink-0"
               >
                 <LogOut className="w-3.5 h-3.5 text-[#475569]" />
-                <span>Switch / Logout</span>
+                <span>Logout</span>
               </button>
             </div>
 
@@ -215,30 +182,9 @@ export function Navbar({
                   }}
                   className="text-[#0284C7] font-bold"
                 >
-                  Role Login Screen
+                  Logout
                 </button>
               </div>
-            </div>
-            <div className="flex items-center gap-1.5 bg-[#F8FAFC] p-1 rounded-xl border border-[#E2E8F0]">
-              {roles.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => {
-                    onRoleChange(r.id);
-                    onSectionChange("dashboard");
-                    setMobileMenuOpen(false);
-                  }}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-bold ${
-                    role === r.id
-                      ? "bg-white text-[#0D9488] shadow-sm border border-[#E2E8F0]"
-                      : "text-[#334155]"
-                  }`}
-                >
-                  {r.icon}
-                  <span>{r.label}</span>
-                </button>
-              ))}
             </div>
             <div className="grid grid-cols-2 gap-2">
               {navItems.map((item) => (

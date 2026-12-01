@@ -7,15 +7,36 @@ export interface ActiveUserSession {
   profile: Patient | Doctor | AmbulanceDriver;
 }
 
-export const AUTH_STORAGE_KEY = "caresync_user";
+export interface StoredAuthSession {
+  user: ActiveUserSession;
+  token: string;
+}
+
+export const AUTH_STORAGE_KEY = "caresync_active_session";
 
 export type AppSection =
   | "dashboard"
+  | "hospitals"
   | "doctors"
   | "pharmacy"
   | "blood-bank"
   | "insurance"
   | "ai-assistant";
+
+export interface Hospital {
+  id: number;
+  name: string;
+  hospital_type: "Government" | "Private";
+  area: string;
+  address: string;
+  status: "Available" | "Unavailable";
+  unavailable_reason: string;
+  specialties: string[];
+  accepted_schemes: string[];
+  recommended_hospital_id?: number | null;
+  recommended_hospital_name?: string | null;
+  doctor_count: number;
+}
 
 export interface SlotItem {
   id: string;
@@ -46,6 +67,7 @@ export interface Patient {
 export interface Doctor {
   id: number;
   name: string;
+  hospital_id?: number | null;
   specialty: string;
   qualifications: string;
   registration_number: string;

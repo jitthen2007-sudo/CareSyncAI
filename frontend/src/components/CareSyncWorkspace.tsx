@@ -9,6 +9,7 @@ import { DataManagerModal } from "@/components/DataManagerModal";
 import { DoctorDashboard } from "@/components/DoctorDashboard";
 import { DoctorDirectory } from "@/components/DoctorDirectory";
 import { DriverDashboard } from "@/components/DriverDashboard";
+import { HospitalDirectory } from "@/components/HospitalDirectory";
 import { InsuranceExplorer } from "@/components/InsuranceExplorer";
 import { LiveVideoCallModal } from "@/components/LiveVideoCallModal";
 import { Navbar } from "@/components/Navbar";
@@ -27,6 +28,7 @@ import {
   BloodStock,
   Doctor,
   DonationCamp,
+  Hospital,
   InsuranceScheme,
   MedicalReport,
   MedicationReminder,
@@ -36,6 +38,7 @@ import {
   Prescription,
   SOSAlert,
   SlotItem,
+  StoredAuthSession,
   UserRole,
 } from "@/lib/types";
 
@@ -46,27 +49,16 @@ interface CareSyncWorkspaceProps {
 export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
   const router = useRouter();
   const [isHydrated, setIsHydrated] = useState(false);
-  const [role, setRole] = useState<UserRole>(initialRole);
   const [sessionUser, setSessionUser] = useState<ActiveUserSession | null>(null);
   const [patientMode, setPatientMode] = useState<"standard" | "voice">("standard");
   const [section, setSection] = useState<AppSection>("dashboard");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [activePatientId, setActivePatientId] = useState<number | null>(null);
-  const [activeDoctorId, setActiveDoctorId] = useState<number | null>(null);
-  const [activeDriverId, setActiveDriverId] = useState<number | null>(null);
-
-  const activePatientIdRef = useRef<number | null>(null);
-  const activeDoctorIdRef = useRef<number | null>(null);
-  const activeDriverIdRef = useRef<number | null>(null);
   const sessionUserRef = useRef<ActiveUserSession | null>(null);
-
-  activePatientIdRef.current = activePatientId;
-  activeDoctorIdRef.current = activeDoctorId;
-  activeDriverIdRef.current = activeDriverId;
   sessionUserRef.current = sessionUser;
 
+  const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -94,114 +86,16 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
   const [dataModalTab, setDataModalTab] = useState<"reset" | "add">("reset");
   const [dataModalRole, setDataModalRole] = useState<UserRole>(initialRole);
 
-  const ensureSessionUserSynced = useCallback(
-    async (
-      stored: ActiveUserSession | null,
-      pts: Patient[],
-      docs: Doctor[],
-      drvs: AmbulanceDriver[]
-    ): Promise<{ pid: number | null; did: number | null; drvId: number | null }> => {
-      if (!stored) {
-        return {
-          pid: pts[0]?.id ?? null,
-          did: docs[0]?.id ?? null,
-          drvId: drvs[0]?.id ?? null,
-        };
-      }
-
-      if (stored.role === "patient") {
-        const found = pts.find((p) => p.id === stored.id || p.name.toLowerCase() === stored.name.toLowerCase());
-        if (found) return { pid: found.id, did: docs[0]?.id ?? null, drvId: drvs[0]?.id ?? null };
-        const pProf = stored.profile as Patient;
-        const synced = await api.enterRole({
-          name: stored.name,
-          role: "patient",
-          age: pProf?.age,
-          gender: pProf?.gender,
-          blood_group: pProf?.blood_group,
-          phone: pProf?.phone,
-          allergies: pProf?.allergies,
-          chronic_conditions: pProf?.chronic_conditions,
-          preferred_language: pProf?.preferred_language,
-          insurance_scheme: pProf?.insurance_scheme,
-        });
-        const nextSession: ActiveUserSession = {
-          id: synced.id,
-          name: synced.name,
-          role: "patient",
-          profile: synced.profile,
-        };
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextSession));
-        setSessionUser(nextSession);
-        return { pid: synced.id, did: docs[0]?.id ?? null, drvId: drvs[0]?.id ?? null };
-      }
-
-      if (stored.role === "doctor") {
-        const found = docs.find((d) => d.id === stored.id || d.name.toLowerCase() === stored.name.toLowerCase());
-        if (found) return { pid: pts[0]?.id ?? null, did: found.id, drvId: drvs[0]?.id ?? null };
-        const dProf = stored.profile as Doctor;
-        const synced = await api.enterRole({
-          name: stored.name,
-          role: "doctor",
-          specialty: dProf?.specialty,
-          registration_number: dProf?.registration_number,
-          hospital_name: dProf?.hospital_name,
-          city: dProf?.locality,
-          languages: dProf?.languages,
-          consultation_fee_inr: dProf?.consultation_fee_inr,
-          accepted_schemes: dProf?.accepted_schemes,
-        });
-        const nextSession: ActiveUserSession = {
-          id: synced.id,
-          name: synced.name,
-          role: "doctor",
-          profile: synced.profile,
-        };
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextSession));
-        setSessionUser(nextSession);
-        return { pid: pts[0]?.id ?? null, did: synced.id, drvId: drvs[0]?.id ?? null };
-      }
-
-      const found = drvs.find((drv) => drv.id === stored.id || drv.name.toLowerCase() === stored.name.toLowerCase());
-      if (found) return { pid: pts[0]?.id ?? null, did: docs[0]?.id ?? null, drvId: found.id };
-      const drvProf = stored.profile as AmbulanceDriver;
-      const synced = await api.enterRole({
-        name: stored.name,
-        role: "driver",
-        phone: drvProf?.phone,
-        vehicle_number: drvProf?.vehicle_number,
-        ambulance_type: drvProf?.ambulance_type,
-        base_location: drvProf?.base_location,
-      });
-      const nextSession: ActiveUserSession = {
-        id: synced.id,
-        name: synced.name,
-        role: "driver",
-        profile: synced.profile,
-      };
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextSession));
-      setSessionUser(nextSession);
-      return { pid: pts[0]?.id ?? null, did: docs[0]?.id ?? null, drvId: synced.id };
-    },
-    []
-  );
-
   const loadAll = useCallback(
-    async (
-      showSpinner = false,
-      overridePid?: number | null,
-      overrideDid?: number | null,
-      overrideDrvId?: number | null,
-      storedSessionOverride?: ActiveUserSession | null
-    ) => {
+    async (showSpinner = false, userOverride?: ActiveUserSession | null) => {
+      const currentUser = userOverride ?? sessionUserRef.current;
+      if (!currentUser) return;
       if (showSpinner) setLoading(true);
       try {
-        const [pts, docs, appts, drvs, sos, meds, stock, breqs, cmp, sch] = await Promise.all([
-          api.getPatients(),
+        const [hosps, docs, sos, meds, stock, breqs, cmp, sch] = await Promise.all([
+          api.getHospitals(),
           api.getDoctors(),
-          api.getAppointments(),
-          api.getDrivers(),
-          api.getSOSAlerts(),
+          api.getActiveSOSAlerts(),
           api.getMedicines(),
           api.getBloodStock(),
           api.getBloodRequests(),
@@ -209,52 +103,8 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
           api.getInsuranceSchemes(),
         ]);
 
-        let resolvedPts = pts;
-        let resolvedDocs = docs;
-        let resolvedDrvs = drvs;
-        let targetPid =
-          overridePid !== undefined ? overridePid : activePatientIdRef.current;
-        let targetDid =
-          overrideDid !== undefined ? overrideDid : activeDoctorIdRef.current;
-        let targetDrvId =
-          overrideDrvId !== undefined ? overrideDrvId : activeDriverIdRef.current;
-
-        const stored =
-          storedSessionOverride !== undefined ? storedSessionOverride : sessionUserRef.current;
-
-        if (stored && overridePid === undefined && overrideDid === undefined && overrideDrvId === undefined) {
-          const syncedIds = await ensureSessionUserSynced(stored, pts, docs, drvs);
-          if (stored.role === "patient" && syncedIds.pid && !pts.some((p) => p.id === syncedIds.pid)) {
-            resolvedPts = await api.getPatients();
-          }
-          if (stored.role === "doctor" && syncedIds.did && !docs.some((d) => d.id === syncedIds.did)) {
-            resolvedDocs = await api.getDoctors();
-          }
-          if (stored.role === "driver" && syncedIds.drvId && !drvs.some((drv) => drv.id === syncedIds.drvId)) {
-            resolvedDrvs = await api.getDrivers();
-          }
-          if (stored.role === "patient") targetPid = syncedIds.pid;
-          if (stored.role === "doctor") targetDid = syncedIds.did;
-          if (stored.role === "driver") targetDrvId = syncedIds.drvId;
-        }
-
-        targetPid =
-          targetPid !== null && resolvedPts.some((p) => p.id === targetPid)
-            ? targetPid
-            : resolvedPts[0]?.id ?? null;
-        targetDid =
-          targetDid !== null && resolvedDocs.some((d) => d.id === targetDid)
-            ? targetDid
-            : resolvedDocs[0]?.id ?? null;
-        targetDrvId =
-          targetDrvId !== null && resolvedDrvs.some((d) => d.id === targetDrvId)
-            ? targetDrvId
-            : resolvedDrvs[0]?.id ?? null;
-
-        setPatients(resolvedPts);
-        setDoctors(resolvedDocs);
-        setAppointments(appts);
-        setDrivers(resolvedDrvs);
+        setHospitals(hosps);
+        setDoctors(docs);
         setSosAlerts(sos);
         setMedicines(meds);
         setBloodStock(stock);
@@ -262,27 +112,30 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
         setCamps(cmp);
         setSchemes(sch);
 
-        setActivePatientId(targetPid);
-        setActiveDoctorId(targetDid);
-        setActiveDriverId(targetDrvId);
-
-        if (targetPid !== null) {
-          const [rems, rxs, reps, ords] = await Promise.all([
-            api.getReminders(targetPid),
-            api.getPrescriptions(targetPid),
-            api.getReports(targetPid),
-            api.getOrders(targetPid),
+        if (currentUser.role === "patient") {
+          const [pts, appts, rems, rxs, reps, ords] = await Promise.all([
+            api.getPatients(),
+            api.getAppointments({ patient_id: currentUser.id }),
+            api.getReminders(currentUser.id),
+            api.getPrescriptions(currentUser.id),
+            api.getReports(currentUser.id),
+            api.getOrders(currentUser.id),
           ]);
+          setPatients(pts);
+          setAppointments(appts);
           setReminders(rems);
           setPrescriptions(rxs);
           setReports(reps);
           setOrders(ords);
-        } else {
-          setReminders([]);
-          setPrescriptions([]);
-          setReports([]);
-          setOrders([]);
+        } else if (currentUser.role === "doctor") {
+          const appts = await api.getAppointments({ doctor_id: currentUser.id });
+          setAppointments(appts);
+        } else if (currentUser.role === "driver") {
+          const [drvs, allSos] = await Promise.all([api.getDrivers(), api.getSOSAlerts()]);
+          setDrivers(drvs);
+          setSosAlerts(allSos);
         }
+
         setError("");
       } catch (err) {
         setError(
@@ -294,93 +147,92 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
         setLoading(false);
       }
     },
-    [ensureSessionUserSynced]
+    []
   );
 
-  // Hydrate active session from localStorage FIRST before loading/redirecting
+  // Hydrate per-tab sessionStorage BEFORE deciding whether to redirect
   useEffect(() => {
-    let parsed: ActiveUserSession | null = null;
+    let validUser: ActiveUserSession | null = null;
     if (typeof window !== "undefined") {
       try {
-        const raw =
-          localStorage.getItem(AUTH_STORAGE_KEY) ||
-          localStorage.getItem("caresync_active_user");
+        const raw = sessionStorage.getItem(AUTH_STORAGE_KEY);
         if (raw) {
-          parsed = JSON.parse(raw) as ActiveUserSession;
-          setSessionUser(parsed);
-          if (parsed.role === "patient") setActivePatientId(parsed.id);
-          if (parsed.role === "doctor") setActiveDoctorId(parsed.id);
-          if (parsed.role === "driver") setActiveDriverId(parsed.id);
+          const parsed = JSON.parse(raw) as StoredAuthSession;
+          if (parsed?.user && parsed.user.role === initialRole) {
+            validUser = parsed.user;
+          }
         }
       } catch {
-        // Ignore malformed localStorage
+        // Ignore malformed sessionStorage
       }
     }
-    setIsHydrated(true);
-    loadAll(
-      true,
-      parsed?.role === "patient" ? parsed.id : undefined,
-      parsed?.role === "doctor" ? parsed.id : undefined,
-      parsed?.role === "driver" ? parsed.id : undefined,
-      parsed
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
-  // Cross-device real-time sync: poll every 3 seconds across all dashboards
+    if (!validUser) {
+      setIsHydrated(true);
+      router.replace("/login");
+      return;
+    }
+
+    setSessionUser(validUser);
+    setIsHydrated(true);
+    loadAll(true, validUser);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialRole]);
+
+  // Real-time multi-device sync every 3 seconds (strictly scoped by logged-in user ID)
   useEffect(() => {
-    if (!isHydrated) return;
+    if (!isHydrated || !sessionUser) return;
+    const uid = sessionUser.id;
+    const userRole = sessionUser.role;
+
     const interval = setInterval(async () => {
       try {
-        const pid = activePatientIdRef.current;
-        const [docs, pts, drvs, appts, sos] = await Promise.all([
-          api.getDoctors(),
-          api.getPatients(),
-          api.getDrivers(),
-          api.getAppointments(),
-          api.getSOSAlerts(),
-        ]);
+        const [hosps, docs] = await Promise.all([api.getHospitals(), api.getDoctors()]);
+        setHospitals(hosps);
         setDoctors(docs);
-        setPatients(pts);
-        setDrivers(drvs);
-        setAppointments(appts);
-        setSosAlerts(sos);
 
-        if (pid !== null) {
-          const [rxs, rems, reps] = await Promise.all([
-            api.getPrescriptions(pid),
-            api.getReminders(pid),
-            api.getReports(pid),
+        if (userRole === "patient") {
+          const [appts, rxs, rems, reps, sos] = await Promise.all([
+            api.getAppointments({ patient_id: uid }),
+            api.getPrescriptions(uid),
+            api.getReminders(uid),
+            api.getReports(uid),
+            api.getActiveSOSAlerts(),
           ]);
+          setAppointments(appts);
           setPrescriptions(rxs);
           setReminders(rems);
           setReports(reps);
+          setSosAlerts(sos);
+        } else if (userRole === "doctor") {
+          const [appts, sos] = await Promise.all([
+            api.getAppointments({ doctor_id: uid }),
+            api.getActiveSOSAlerts(),
+          ]);
+          setAppointments(appts);
+          setSosAlerts(sos);
+        } else if (userRole === "driver") {
+          const [drvs, activeSos, allSos] = await Promise.all([
+            api.getDrivers(),
+            api.getActiveSOSAlerts(),
+            api.getSOSAlerts(),
+          ]);
+          setDrivers(drvs);
+          setSosAlerts(allSos.length >= activeSos.length ? allSos : activeSos);
         }
       } catch {
         // Silent 3s background sync
       }
     }, 3000);
-    return () => clearInterval(interval);
-  }, [isHydrated]);
 
-  function handleRoleSwitch(nextRole: UserRole) {
-    setRole(nextRole);
-    setSection("dashboard");
-    const route = nextRole === "patient" ? "/patient" : nextRole === "doctor" ? "/doctor" : "/ambulance";
-    router.push(route);
-  }
+    return () => clearInterval(interval);
+  }, [isHydrated, sessionUser]);
 
   function handleLogout() {
     if (typeof window !== "undefined") {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-      localStorage.removeItem("caresync_active_user");
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
     }
     router.push("/login");
-  }
-
-  async function handleSelectPatient(patientId: number) {
-    setActivePatientId(patientId);
-    await loadAll(false, patientId);
   }
 
   async function handleToggleReminder(reminderId: number) {
@@ -392,15 +244,17 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
     doctorId: number,
     slot: SlotItem | null,
     consultationType: string,
-    symptomsSummary: string
+    symptomsSummary: string,
+    hospitalId?: number
   ) {
-    if (!activePatientId) {
-      throw new Error("Please add a Patient profile first via 'Manage / Reset Data' or '/login'.");
+    if (!sessionUser || sessionUser.role !== "patient") {
+      throw new Error("Please log in as a Patient to book a consultation.");
     }
     const todayStr = new Date().toISOString().slice(0, 10);
     await api.createAppointment({
-      patient_id: activePatientId,
+      patient_id: sessionUser.id,
       doctor_id: doctorId,
+      hospital_id: hospitalId,
       slot_id: slot?.id,
       slot_date: slot?.date || todayStr,
       slot_time: slot?.time || "04:00 PM",
@@ -410,26 +264,42 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
     await loadAll(false);
   }
 
-  function openDataManager(tab: "reset" | "add" = "reset", formRole: UserRole = role) {
+  function openDataManager(tab: "reset" | "add" = "reset", formRole: UserRole = initialRole) {
     setDataModalTab(tab);
     setDataModalRole(formRole);
     setDataModalOpen(true);
   }
 
-  if (!isHydrated) {
+  if (!isHydrated || !sessionUser) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
         <div className="text-center space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 mx-auto animate-pulse" />
-          <p className="text-base font-semibold text-[#0F172A]">Restoring CareSync Session...</p>
+          <p className="text-base font-semibold text-[#0F172A]">
+            {!isHydrated ? "Restoring CareSync Session..." : "Redirecting to CareSync Login..."}
+          </p>
         </div>
       </div>
     );
   }
 
-  const activePatient = patients.find((p) => p.id === activePatientId) || patients[0] || null;
-  const activeDoctor = doctors.find((d) => d.id === activeDoctorId) || doctors[0] || null;
-  const activeDriver = drivers.find((d) => d.id === activeDriverId) || drivers[0] || null;
+  const role = sessionUser.role;
+
+  // Strictly match ONLY the logged-in user (never fall back to patients[0] / doctors[0] / drivers[0])
+  const activePatient: Patient | null =
+    role === "patient"
+      ? patients.find((p) => p.id === sessionUser.id) || (sessionUser.profile as Patient)
+      : null;
+
+  const activeDoctor: Doctor | null =
+    role === "doctor"
+      ? doctors.find((d) => d.id === sessionUser.id) || (sessionUser.profile as Doctor)
+      : null;
+
+  const activeDriver: AmbulanceDriver | null =
+    role === "driver"
+      ? drivers.find((d) => d.id === sessionUser.id) || (sessionUser.profile as AmbulanceDriver)
+      : null;
 
   const activeSOSCount = sosAlerts.filter((s) => s.status !== "Resolved").length;
   const activePatientSOS = activePatient
@@ -438,22 +308,13 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
 
   const roleTitle =
     role === "patient" ? "Patient" : role === "doctor" ? "Doctor" : "Ambulance";
-  const displayName =
-    sessionUser && sessionUser.role === role
-      ? sessionUser.name
-      : role === "patient"
-      ? activePatient?.name || "Guest"
-      : role === "doctor"
-      ? activeDoctor?.name || "Doctor"
-      : activeDriver?.name || "Ambulance";
-  const signedInLabel = `${displayName} • ${roleTitle}`;
+  const signedInLabel = `${sessionUser.name} • ${roleTitle}`;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0F172A]">
       <Navbar
         role={role}
         signedInLabel={signedInLabel}
-        onRoleChange={handleRoleSwitch}
         onLogout={handleLogout}
         section={section}
         onSectionChange={(sec) => {
@@ -545,13 +406,9 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
                 ) : (
                   <PatientDashboard
                     patient={activePatient}
-                    patients={patients}
-                    onSelectPatient={handleSelectPatient}
-                    appointments={
-                      activePatient
-                        ? appointments.filter((a) => a.patient_id === activePatient.id)
-                        : []
-                    }
+                    patients={activePatient ? [activePatient] : []}
+                    onSelectPatient={() => {}}
+                    appointments={appointments}
                     reminders={reminders}
                     prescriptions={prescriptions}
                     reports={reports}
@@ -582,9 +439,9 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
 
             {section === "dashboard" && role === "doctor" && (
               <DoctorDashboard
-                doctors={doctors}
-                selectedDoctorId={activeDoctorId}
-                onSelectDoctor={setActiveDoctorId}
+                doctors={activeDoctor ? [activeDoctor] : []}
+                selectedDoctorId={sessionUser.id}
+                onSelectDoctor={() => {}}
                 appointments={appointments}
                 medicines={medicines}
                 onRefresh={() => loadAll(false)}
@@ -595,12 +452,26 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
 
             {section === "dashboard" && role === "driver" && (
               <DriverDashboard
-                drivers={drivers}
-                selectedDriverId={activeDriverId}
-                onSelectDriver={setActiveDriverId}
+                drivers={activeDriver ? [activeDriver] : []}
+                selectedDriverId={sessionUser.id}
+                onSelectDriver={() => {}}
                 sosAlerts={sosAlerts}
                 onRefresh={() => loadAll(false)}
                 onOpenDataManager={(tab, formRole) => openDataManager(tab, formRole)}
+              />
+            )}
+
+            {section === "hospitals" && (
+              <HospitalDirectory
+                hospitals={hospitals}
+                onBookSlot={(docId, hospId, slot, cType, sym) =>
+                  handleBookSlot(docId, slot, cType, sym, hospId)
+                }
+                onOpenAISymptoms={() => {
+                  setAiInitialTab("symptoms");
+                  setAiSelectedReport(null);
+                  setAiOpen(true);
+                }}
               />
             )}
 
@@ -678,6 +549,7 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
 
       <AIAssistantDrawer
         open={aiOpen}
+        patientId={activePatient?.id ?? null}
         initialTab={aiInitialTab}
         initialReport={aiSelectedReport}
         vaultReports={reports}
@@ -696,32 +568,23 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
         open={dataModalOpen}
         initialTab={dataModalTab}
         initialFormRole={dataModalRole}
+        hospitals={hospitals}
         onClose={() => setDataModalOpen(false)}
-        onDataReset={() => {
-          localStorage.removeItem(AUTH_STORAGE_KEY);
-          setSessionUser(null);
-          return loadAll(false, null, null, null, null);
+        onDataReset={async () => {
+          if (typeof window !== "undefined") {
+            sessionStorage.removeItem(AUTH_STORAGE_KEY);
+          }
+          setDataModalOpen(false);
+          router.replace("/login");
         }}
-        onPatientCreated={async (p) => {
-          const s: ActiveUserSession = { id: p.id, name: p.name, role: "patient", profile: p };
-          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(s));
-          setSessionUser(s);
-          setActivePatientId(p.id);
-          await loadAll(false, p.id, undefined, undefined, s);
+        onPatientCreated={async () => {
+          await loadAll(false);
         }}
-        onDoctorCreated={async (d) => {
-          const s: ActiveUserSession = { id: d.id, name: d.name, role: "doctor", profile: d };
-          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(s));
-          setSessionUser(s);
-          setActiveDoctorId(d.id);
-          await loadAll(false, undefined, d.id, undefined, s);
+        onDoctorCreated={async () => {
+          await loadAll(false);
         }}
-        onDriverCreated={async (drv) => {
-          const s: ActiveUserSession = { id: drv.id, name: drv.name, role: "driver", profile: drv };
-          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(s));
-          setSessionUser(s);
-          setActiveDriverId(drv.id);
-          await loadAll(false, undefined, undefined, drv.id, s);
+        onDriverCreated={async () => {
+          await loadAll(false);
         }}
       />
     </div>

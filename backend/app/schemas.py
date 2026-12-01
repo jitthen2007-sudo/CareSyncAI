@@ -10,6 +10,23 @@ class SlotItem(BaseModel):
     is_booked: bool = False
 
 
+class HospitalOut(BaseModel):
+    id: int
+    name: str
+    hospital_type: str
+    area: str
+    address: str
+    status: str
+    unavailable_reason: str
+    specialties: List[str]
+    accepted_schemes: List[str]
+    recommended_hospital_id: Optional[int] = None
+    recommended_hospital_name: Optional[str] = None
+    doctor_count: int = 0
+
+    model_config = {"from_attributes": True}
+
+
 class PatientOut(BaseModel):
     id: int
     name: str
@@ -46,13 +63,14 @@ class PatientCreate(BaseModel):
     emergency_contact_phone: str = "+91 98450 00000"
     address: str = "Bengaluru, Karnataka"
     city: str = "Bengaluru, Karnataka"
-    insurance_scheme: str = "Ayushman Bharat PM-JAY"
+    insurance_scheme: str = "Ayushman Bharat (PM-JAY)"
     preferred_language: str = "English"
 
 
 class DoctorOut(BaseModel):
     id: int
     name: str
+    hospital_id: Optional[int] = None
     specialty: str
     qualifications: str
     registration_number: str
@@ -81,23 +99,25 @@ class DoctorSlotCreate(BaseModel):
 
 class DoctorCreate(BaseModel):
     id: Optional[int] = None
+    hospital_id: Optional[int] = None
     name: str = Field(..., min_length=1)
     specialty: str = "General Physician"
     qualifications: str = "MBBS, MD"
     registration_number: str = "KMC-90001"
-    hospital_name: str = "CareSync Clinic, Bengaluru"
-    locality: str = "Indiranagar, Bengaluru"
+    hospital_name: str = "Victoria Hospital (BMCRI)"
+    locality: str = "Bengaluru"
     languages: List[str] = Field(default_factory=lambda: ["English", "Kannada"])
-    consultation_fee_inr: int = Field(600, ge=0)
+    consultation_fee_inr: int = Field(500, ge=0)
     availability_status: str = Field("Online", pattern="^(Online|In-Consultation|Offline)$")
     experience_years: int = Field(8, ge=0)
-    accepted_schemes: List[str] = Field(default_factory=lambda: ["Ayushman Bharat PM-JAY", "ABHA Cashless"])
+    accepted_schemes: List[str] = Field(default_factory=lambda: ["Ayushman Bharat (PM-JAY)", "ABHA Cashless"])
     slot_times: List[str] = Field(default_factory=lambda: ["10:30 AM", "02:30 PM", "05:00 PM"])
 
 
 class AppointmentCreate(BaseModel):
-    patient_id: int = 1
+    patient_id: int
     doctor_id: int
+    hospital_id: Optional[int] = None
     slot_id: Optional[str] = None
     slot_date: str
     slot_time: str
@@ -113,6 +133,7 @@ class AppointmentOut(BaseModel):
     id: int
     patient_id: int
     doctor_id: int
+    hospital_id: Optional[int] = None
     patient_name: Optional[str] = None
     patient_age: Optional[int] = None
     patient_gender: Optional[str] = None
@@ -143,7 +164,7 @@ class PrescriptionItem(BaseModel):
 
 class PrescriptionCreate(BaseModel):
     appointment_id: Optional[int] = None
-    patient_id: int = 1
+    patient_id: int
     doctor_id: int
     diagnosis: str
     items: List[PrescriptionItem]
@@ -195,6 +216,7 @@ class ReminderOut(BaseModel):
 class AmbulanceDriverOut(BaseModel):
     id: int
     name: str
+    hospital_id: Optional[int] = None
     phone: str
     vehicle_number: str
     ambulance_type: str
@@ -212,11 +234,12 @@ class DriverStatusUpdate(BaseModel):
 
 class AmbulanceCreate(BaseModel):
     id: Optional[int] = None
+    hospital_id: Optional[int] = None
     name: str = Field(..., min_length=1)
     phone: str = Field(..., min_length=5)
     vehicle_number: str = Field(..., min_length=3)
-    ambulance_type: str = "ALS Cardiac ICU"
-    base_location: str = "Indiranagar, Bengaluru"
+    ambulance_type: str = "Advanced Life Support (ALS)"
+    base_location: str = "RR Nagar / Kengeri, Bengaluru"
     lat: float = 12.9784
     lng: float = 77.6408
     duty_status: str = Field("Available", pattern="^(Available|En Route|Busy)$")
@@ -227,10 +250,11 @@ class AdminResetRequest(BaseModel):
     mode: Literal["empty", "default_seed"] = "empty"
 
 
-class AuthEnterRoleRequest(BaseModel):
+class AuthSignupRequest(BaseModel):
     name: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=4)
     role: Literal["patient", "doctor", "driver", "ambulance"]
-    # Patient fields
+    # Patient
     age: Optional[int] = Field(None, ge=0, le=120)
     gender: Optional[str] = None
     blood_group: Optional[str] = None
@@ -239,7 +263,8 @@ class AuthEnterRoleRequest(BaseModel):
     chronic_conditions: Optional[List[str]] = None
     preferred_language: Optional[str] = None
     insurance_scheme: Optional[str] = None
-    # Doctor fields
+    # Doctor
+    hospital_id: Optional[int] = None
     specialty: Optional[str] = None
     registration_number: Optional[str] = None
     hospital_name: Optional[str] = None
@@ -247,14 +272,44 @@ class AuthEnterRoleRequest(BaseModel):
     languages: Optional[List[str]] = None
     consultation_fee_inr: Optional[int] = Field(None, ge=0)
     accepted_schemes: Optional[List[str]] = None
-    # Ambulance Driver fields
+    # Ambulance
+    vehicle_number: Optional[str] = None
+    ambulance_type: Optional[str] = None
+    base_location: Optional[str] = None
+
+
+class AuthLoginRequest(BaseModel):
+    identifier: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=4)
+    role: Literal["patient", "doctor", "driver", "ambulance"]
+
+
+class AuthEnterRoleRequest(BaseModel):
+    name: str = Field(..., min_length=1)
+    role: Literal["patient", "doctor", "driver", "ambulance"]
+    hospital_id: Optional[int] = None
+    age: Optional[int] = Field(None, ge=0, le=120)
+    gender: Optional[str] = None
+    blood_group: Optional[str] = None
+    phone: Optional[str] = None
+    allergies: Optional[List[str]] = None
+    chronic_conditions: Optional[List[str]] = None
+    preferred_language: Optional[str] = None
+    insurance_scheme: Optional[str] = None
+    specialty: Optional[str] = None
+    registration_number: Optional[str] = None
+    hospital_name: Optional[str] = None
+    city: Optional[str] = None
+    languages: Optional[List[str]] = None
+    consultation_fee_inr: Optional[int] = Field(None, ge=0)
+    accepted_schemes: Optional[List[str]] = None
     vehicle_number: Optional[str] = None
     ambulance_type: Optional[str] = None
     base_location: Optional[str] = None
 
 
 class SOSCreate(BaseModel):
-    patient_id: Optional[int] = 1
+    patient_id: int
     patient_name: Optional[str] = None
     patient_phone: Optional[str] = None
     blood_group: Optional[str] = None
@@ -289,12 +344,12 @@ class SOSOut(BaseModel):
 
 
 class SOSActionUpdate(BaseModel):
-    driver_id: int = 1
+    driver_id: int
     status: str = Field(..., pattern="^(Active|Dispatched|Arrived|Resolved)$")
 
 
 class SOSAcceptRequest(BaseModel):
-    driver_id: Optional[int] = None
+    driver_id: int
     driver_name: Optional[str] = None
     vehicle_number: Optional[str] = None
 
@@ -322,7 +377,7 @@ class OrderItemIn(BaseModel):
 
 
 class PharmacyOrderCreate(BaseModel):
-    patient_id: int = 1
+    patient_id: int
     prescription_id: Optional[int] = None
     items: List[OrderItemIn]
     delivery_address: str
@@ -403,7 +458,7 @@ class InsuranceSchemeOut(BaseModel):
 
 class AISymptomRequest(BaseModel):
     text: str = Field(..., min_length=2)
-    patient_id: int = 1
+    patient_id: Optional[int] = None
 
 
 class AIReportRequest(BaseModel):
@@ -414,7 +469,7 @@ class AIReportRequest(BaseModel):
 class VoiceAgentRequest(BaseModel):
     message: str = Field(..., min_length=1)
     language: str = "en-IN"
-    patient_id: int = 1
+    patient_id: int
     confirm_pending: bool = False
     pending_action: Optional[Dict[str, Any]] = None
     gps_lat: float = 12.9784
