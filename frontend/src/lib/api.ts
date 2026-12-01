@@ -16,6 +16,7 @@ import type {
   Prescription,
   PrescriptionItem,
   SOSAlert,
+  VoiceAgentResponse,
 } from "./types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
@@ -168,9 +169,22 @@ export const api = {
       body: JSON.stringify({ text, patient_id }),
     }),
   explainReport: (report_text: string, report_id?: number) =>
-    request<AIReportExplanation>("/api/ai/explain-report", {
+    request<AIReportExplanation>("/api/explain-report", {
       method: "POST",
       body: JSON.stringify({ report_text, report_id }),
+    }),
+  voiceAgent: (payload: {
+    message: string;
+    language: string;
+    patient_id?: number;
+    confirm_pending?: boolean;
+    pending_action?: Record<string, unknown> | null;
+    gps_lat?: number;
+    gps_lng?: number;
+  }) =>
+    request<VoiceAgentResponse>("/api/voice-agent", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   explainReportFile: async (file: File): Promise<AIReportExplanation> => {
     const formData = new FormData();

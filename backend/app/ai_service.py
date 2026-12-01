@@ -75,9 +75,9 @@ BIOMARKER_CATALOG = [
         "low": 0.0,
         "high": 5.6,
         "ref": "< 5.7% (5.7–6.4% Prediabetes)",
-        "explain_high": "Above 5.7% suggests pre-diabetic or diabetic blood sugar levels over the past 3 months. Diet tweaks and doctor review are advised.",
-        "explain_low": "Very low HbA1c is uncommon; verify if experiencing low sugar episodes.",
-        "explain_normal": "Your 3-month average blood glucose control is normal.",
+        "explain_high": "Above 5.7% means high average blood sugar over the last 3 months (prediabetes range). Simple diet changes and a doctor checkup will help.",
+        "explain_low": "Very low 3-month blood sugar is uncommon; let your doctor know if you feel dizzy.",
+        "explain_normal": "Your 3-month average blood sugar is healthy and normal.",
     },
     {
         "patterns": [r"fasting\s+blood\s+glucose", r"fasting\s+glucose", r"\bfbs\b"],
@@ -86,9 +86,9 @@ BIOMARKER_CATALOG = [
         "low": 70,
         "high": 100,
         "ref": "70 – 100 mg/dL",
-        "explain_high": "Fasting glucose above 100 mg/dL indicates impaired fasting sugar; limit refined carbs and consult your physician.",
-        "explain_low": "Low fasting glucose (hypoglycemia) can cause shakiness or dizziness.",
-        "explain_normal": "Healthy fasting blood sugar level.",
+        "explain_high": "High blood sugar before eating (above 100 mg/dL). Cut back on sweets and white rice, and show your doctor.",
+        "explain_low": "Low blood sugar before eating can make you feel shaky or weak.",
+        "explain_normal": "Healthy morning blood sugar level.",
     },
     {
         "patterns": [r"ldl\s+cholesterol", r"\bldl\b"],
@@ -301,6 +301,7 @@ def _fallback_explain_report(report_text: str) -> Dict[str, Any]:
                             "value": f"{num_match.group(1)} {spec['unit']}",
                             "reference_range": spec["ref"],
                             "status": status,
+                            "status_label": "Normal" if status == "Normal" else "Attention Needed",
                             "explanation": explanation,
                         }
                     )

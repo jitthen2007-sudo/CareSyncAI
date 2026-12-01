@@ -518,13 +518,13 @@ export function AIAssistantDrawer({
                                 {bio.value}
                               </span>
                               <span
-                                className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                                className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
                                   bio.status === "Normal"
                                     ? "bg-emerald-50 text-[#10B981] border border-emerald-200"
                                     : "bg-red-50 text-[#DC2626] border border-red-200"
                                 }`}
                               >
-                                {bio.status}
+                                {bio.status_label || (bio.status === "Normal" ? "Normal" : `Attention Needed (${bio.status})`)}
                               </span>
                             </div>
                           </div>

@@ -315,3 +315,13 @@ class AISymptomRequest(BaseModel):
 class AIReportRequest(BaseModel):
     report_text: str = Field(..., min_length=5)
     report_id: Optional[int] = None
+
+
+class VoiceAgentRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+    language: str = "en-IN"
+    patient_id: int = 1
+    confirm_pending: bool = False
+    pending_action: Optional[Dict[str, Any]] = None
+    gps_lat: float = 12.9784
+    gps_lng: float = 77.6408

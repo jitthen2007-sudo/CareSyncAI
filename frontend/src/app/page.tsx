@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertCircle, RefreshCw, Sparkles } from "lucide-react";
+import { AlertCircle, LayoutDashboard, Mic, RefreshCw, Sparkles } from "lucide-react";
 import { AIAssistantDrawer } from "@/components/AIAssistantDrawer";
 import { BloodBankModule } from "@/components/BloodBankModule";
 import { DoctorDashboard } from "@/components/DoctorDashboard";
@@ -12,6 +12,7 @@ import { Navbar } from "@/components/Navbar";
 import { PatientDashboard } from "@/components/PatientDashboard";
 import { PharmacyModule } from "@/components/PharmacyModule";
 import { RoleLoginPortal } from "@/components/RoleLoginPortal";
+import { SahayakVoiceMode } from "@/components/SahayakVoiceMode";
 import { SOSModal } from "@/components/SOSModal";
 import { api } from "@/lib/api";
 import {
@@ -37,6 +38,7 @@ import {
 export default function HomePage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [role, setRole] = useState<UserRole>("patient");
+  const [patientMode, setPatientMode] = useState<"standard" | "voice">("standard");
   const [signedInId, setSignedInId] = useState("");
   const [section, setSection] = useState<AppSection>("dashboard");
   const [loading, setLoading] = useState(true);
@@ -171,9 +173,10 @@ export default function HomePage() {
     await loadAll(false);
   }
 
-  function handleRoleLogin(selectedRole: UserRole, identifier: string) {
+  function handleRoleLogin(selectedRole: UserRole, identifier: string, startSahayak = false) {
     setRole(selectedRole);
     setSignedInId(identifier);
+    setPatientMode(startSahayak ? "voice" : "standard");
     setSection("dashboard");
     setIsAuthenticated(true);
   }
@@ -278,31 +281,75 @@ export default function HomePage() {
         )}
 
         {section === "dashboard" && role === "patient" && (
-          <PatientDashboard
-            patient={patient}
-            appointments={appointments.filter((a) => a.patient_id === (patient?.id || 1))}
-            reminders={reminders}
-            prescriptions={prescriptions}
-            reports={reports}
-            activePatientSOS={activePatientSOS}
-            onToggleReminder={handleToggleReminder}
-            onNavigate={(sec) => setSection(sec)}
-            onOpenAIReport={(rep) => {
-              setAiInitialTab("report");
-              setAiSelectedReport(rep || null);
-              setAiOpen(true);
-            }}
-            onOpenAISymptoms={() => {
-              setAiInitialTab("symptoms");
-              setAiSelectedReport(null);
-              setAiOpen(true);
-            }}
-            onOpenSOS={() => setSosModalOpen(true)}
-            onOrderFromPrescription={(rx) => {
-              setPreselectedRxForPharmacy(rx);
-              setSection("pharmacy");
-            }}
-          />
+          <div className="space-y-6">
+            {/* Prominent Dual-Mode Toggle: Standard View vs Easy Voice Mode (CareSync Sahayak) */}
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-3 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-extrabold text-[#0F172A]">
+                  Choose Patient Experience Mode
+                </div>
+                <p className="text-xs text-[#334155]">
+                  Switch anytime between full clinical dashboard or audio-guided Zero-Reading Sahayak mode.
+                </p>
+              </div>
+              <div className="inline-flex rounded-xl bg-[#F8FAFC] p-1 border border-[#E2E8F0] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPatientMode("standard")}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold transition-all ${
+                    patientMode === "standard"
+                      ? "bg-white text-[#0F172A] shadow-sm border border-[#E2E8F0]"
+                      : "text-[#334155] hover:text-[#0F172A]"
+                  }`}
+                >
+                  <LayoutDashboard className="w-4 h-4 text-[#0284C7]" />
+                  <span>Standard Dashboard</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPatientMode("voice")}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold transition-all ${
+                    patientMode === "voice"
+                      ? "bg-[#0D9488] text-white shadow-sm"
+                      : "text-[#334155] hover:text-[#0D9488]"
+                  }`}
+                >
+                  <Mic className="w-4 h-4" />
+                  <span>Easy Voice Mode (Sahayak)</span>
+                </button>
+              </div>
+            </div>
+
+            {patientMode === "voice" ? (
+              <SahayakVoiceMode patient={patient} onDataChanged={() => loadAll(false)} />
+            ) : (
+              <PatientDashboard
+                patient={patient}
+                appointments={appointments.filter((a) => a.patient_id === (patient?.id || 1))}
+                reminders={reminders}
+                prescriptions={prescriptions}
+                reports={reports}
+                activePatientSOS={activePatientSOS}
+                onToggleReminder={handleToggleReminder}
+                onNavigate={(sec) => setSection(sec)}
+                onOpenAIReport={(rep) => {
+                  setAiInitialTab("report");
+                  setAiSelectedReport(rep || null);
+                  setAiOpen(true);
+                }}
+                onOpenAISymptoms={() => {
+                  setAiInitialTab("symptoms");
+                  setAiSelectedReport(null);
+                  setAiOpen(true);
+                }}
+                onOpenSOS={() => setSosModalOpen(true)}
+                onOrderFromPrescription={(rx) => {
+                  setPreselectedRxForPharmacy(rx);
+                  setSection("pharmacy");
+                }}
+              />
+            )}
+          </div>
         )}
 
         {section === "dashboard" && role === "doctor" && (

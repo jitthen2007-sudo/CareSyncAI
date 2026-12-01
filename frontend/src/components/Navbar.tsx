@@ -91,7 +91,7 @@ export function Navbar({
 
           <div className="flex items-center gap-2 sm:gap-2.5">
             <div
-              className="hidden xl:flex items-center bg-[#F8FAFC] p-1 rounded-xl border border-[#E2E8F0]"
+              className="hidden md:flex items-center bg-[#F8FAFC] p-1 rounded-xl border border-[#E2E8F0]"
               aria-label="Role Switcher"
             >
               {roles.map((r) => {

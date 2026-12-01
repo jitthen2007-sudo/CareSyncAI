@@ -239,6 +239,7 @@ export interface BiomarkerFlag {
   value: string;
   reference_range: string;
   status: "High" | "Low" | "Normal";
+  status_label?: "Normal" | "Attention Needed";
   explanation: string;
 }
 
@@ -250,4 +251,30 @@ export interface AIReportExplanation {
   recommended_next_steps: string[];
   disclaimer: string;
   extracted_preview?: string;
+}
+
+export type SahayakLanguage = "en-IN" | "kn-IN" | "ta-IN" | "hi-IN";
+
+export interface VoiceVisualCard {
+  type:
+    | "doctor"
+    | "booking_confirm"
+    | "booking_confirmed"
+    | "prescription_item"
+    | "reminder_set"
+    | "blood_stock"
+    | "sos_active"
+    | "lab_biomarker";
+  [key: string]: unknown;
+}
+
+export interface VoiceAgentResponse {
+  spoken_reply: string;
+  language: SahayakLanguage;
+  ai_provider: string;
+  executed_tool: string | null;
+  visual_cards: VoiceVisualCard[];
+  pending_confirmation: Record<string, unknown> | null;
+  english_clinical_summary: string | null;
+  disclaimer: string;
 }

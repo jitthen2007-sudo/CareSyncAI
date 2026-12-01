@@ -110,3 +110,63 @@ def test_booking_prescription_sos_pharmacy_flow():
         )
         assert order.status_code == 200
         assert order.json()["total_inr"] == 66.0
+
+
+def test_sahayak_voice_agent_and_clinical_bridge():
+    with TestClient(app) as client:
+        # 1. Kannada symptom intake -> asks for confirmation + generates English Clinical Summary
+        res = client.post(
+            "/api/voice-agent",
+            json={"message": "ನನಗೆ ಎರಡು ದಿನದಿಂದ ಜ್ವರ ಇದೆ", "language": "kn-IN", "patient_id": 1},
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["pending_confirmation"] is not None
+        assert "Fever" in data["english_clinical_summary"]
+
+        # 2. Confirm booking -> writes to DB
+        confirm = client.post(
+            "/api/voice-agent",
+            json={
+                "message": "ಹೌದು",
+                "language": "kn-IN",
+                "patient_id": 1,
+                "confirm_pending": True,
+                "pending_action": data["pending_confirmation"],
+            },
+        )
+        assert confirm.status_code == 200
+        assert confirm.json()["executed_tool"] == "book_consultation"
+
+        # 3. Read prescription -> returns visual icon schedule cards
+        rx = client.post(
+            "/api/voice-agent",
+            json={"message": "Read my medicines", "language": "en-IN", "patient_id": 1},
+        )
+        assert rx.status_code == 200
+        assert rx.json()["executed_tool"] == "read_active_prescription"
+        assert len(rx.json()["visual_cards"]) >= 1
+
+        # 4. Set reminder
+        rem = client.post(
+            "/api/voice-agent",
+            json={"message": "Set reminder for Dolo at 08:30 PM", "language": "en-IN", "patient_id": 1},
+        )
+        assert rem.status_code == 200
+        assert rem.json()["executed_tool"] == "set_medication_reminder"
+
+        # 5. Check blood availability
+        blood = client.post(
+            "/api/voice-agent",
+            json={"message": "Check O- blood availability", "language": "en-IN", "patient_id": 1},
+        )
+        assert blood.status_code == 200
+        assert blood.json()["executed_tool"] == "check_blood_availability"
+
+        # 6. /api/explain-report direct alias
+        exp = client.post(
+            "/api/explain-report",
+            json={"report_text": "HbA1c: 6.4 %\nHemoglobin: 13.8 g/dL"},
+        )
+        assert exp.status_code == 200
+        assert any(b.get("status_label") == "Attention Needed" for b in exp.json()["biomarkers"])

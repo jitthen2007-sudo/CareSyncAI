@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from .ai_service import analyze_symptoms, explain_medical_report
+from .voice_agent import run_voice_agent
 from .database import Base, SessionLocal, engine, get_db
 from .models import (
     AmbulanceDriver,
@@ -56,6 +57,7 @@ from .schemas import (
     SOSActionUpdate,
     SOSCreate,
     SOSOut,
+    VoiceAgentRequest,
 )
 from .seed import seed_database
 
@@ -578,6 +580,7 @@ async def ai_symptom_triage(payload: AISymptomRequest, db: Session = Depends(get
 
 
 @app.post("/api/ai/explain-report")
+@app.post("/api/explain-report")
 async def ai_explain_report(payload: AIReportRequest, db: Session = Depends(get_db)):
     result = await explain_medical_report(payload.report_text)
     if payload.report_id:
@@ -587,6 +590,20 @@ async def ai_explain_report(payload: AIReportRequest, db: Session = Depends(get_
             flag_modified(report, "ai_summary")
             db.commit()
     return result
+
+
+@app.post("/api/voice-agent")
+async def voice_agent_endpoint(payload: VoiceAgentRequest, db: Session = Depends(get_db)):
+    return await run_voice_agent(
+        db=db,
+        message=payload.message,
+        language=payload.language,
+        patient_id=payload.patient_id,
+        confirm_pending=payload.confirm_pending,
+        pending_action=payload.pending_action,
+        gps_lat=payload.gps_lat,
+        gps_lng=payload.gps_lng,
+    )
 
 
 @app.post("/api/ai/explain-report-file")

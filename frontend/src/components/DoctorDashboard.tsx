@@ -165,7 +165,7 @@ export function DoctorDashboard({
                   ))}
                 </select>
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#0284C7] border border-sky-200 tabular-nums">
-                  Reg: {currentDoctor?.registration_number}
+                  NMC / {currentDoctor?.registration_number}
                 </span>
               </div>
               <p className="text-sm text-[#334155]">{currentDoctor?.hospital_name}</p>
@@ -264,9 +264,16 @@ export function DoctorDashboard({
                       </div>
 
                       <div className="p-2.5 rounded-lg bg-white border border-sky-200/80 text-xs text-[#0F172A] space-y-1">
-                        <div className="flex items-center gap-1 text-xs font-bold text-[#0284C7]">
-                          <Sparkles className="w-3 h-3" />
-                          <span>Pre-Visit AI Summary</span>
+                        <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#0284C7]">
+                          <span className="flex items-center gap-1">
+                            <Sparkles className="w-3 h-3" />
+                            <span>Pre-Visit AI English Brief</span>
+                          </span>
+                          {appt.ai_pre_visit_brief.includes("Sahayak") && (
+                            <span className="px-2 py-0.5 rounded bg-teal-50 text-[#0D9488] border border-teal-200 text-[11px]">
+                              Voice Translated
+                            </span>
+                          )}
                         </div>
                         <p className="text-[#334155] leading-relaxed">{appt.ai_pre_visit_brief}</p>
                       </div>

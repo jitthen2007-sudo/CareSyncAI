@@ -22,7 +22,7 @@ interface RoleLoginPortalProps {
   drivers: AmbulanceDriver[];
   sosAlerts: SOSAlert[];
   totalBloodUnits: number;
-  onLogin: (role: UserRole, identifier: string) => void;
+  onLogin: (role: UserRole, identifier: string, startSahayak?: boolean) => void;
   onOpenSOS: () => void;
   onOpenAI: () => void;
 }
@@ -347,6 +347,17 @@ export function RoleLoginPortal({
                 </span>
                 <ArrowRight className="w-5 h-5" />
               </button>
+
+              {selectedRole === "patient" && (
+                <button
+                  type="button"
+                  onClick={() => onLogin("patient", patientPhone || patientAbha, true)}
+                  className="w-full py-3 px-4 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#0D9488] border border-teal-200 font-bold text-sm flex items-center justify-center gap-2"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Enter Easy Voice Mode (CareSync Sahayak)</span>
+                </button>
+              )}
             </form>
           </div>
         </div>
