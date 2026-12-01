@@ -22,9 +22,13 @@ import type {
   VoiceAgentResponse,
 } from "./types";
 
-const API_BASE = (
-  process.env.NEXT_PUBLIC_API_URL || "https://care-sync-ai-2p1a.vercel.app"
-).replace(/\/+$/, "");
+const API_BASE =
+  typeof window !== "undefined"
+    ? ""
+    : (process.env.NEXT_PUBLIC_API_URL || "https://care-sync-ai-2p1a.vercel.app").replace(
+        /\/+$/,
+        ""
+      );
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
