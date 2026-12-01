@@ -1,6 +1,7 @@
 import type {
   AIReportExplanation,
   AISymptomResponse,
+  ActiveUserSession,
   AmbulanceDriver,
   Appointment,
   BloodRequest,
@@ -38,6 +39,32 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  enterRole: (payload: {
+    name: string;
+    role: "patient" | "doctor" | "driver" | "ambulance";
+    age?: number;
+    gender?: string;
+    blood_group?: string;
+    phone?: string;
+    allergies?: string[];
+    chronic_conditions?: string[];
+    preferred_language?: string;
+    insurance_scheme?: string;
+    specialty?: string;
+    registration_number?: string;
+    hospital_name?: string;
+    city?: string;
+    languages?: string[];
+    consultation_fee_inr?: number;
+    accepted_schemes?: string[];
+    vehicle_number?: string;
+    ambulance_type?: string;
+    base_location?: string;
+  }) =>
+    request<ActiveUserSession & { is_new: boolean }>("/api/auth/enter-role", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   getPatients: () => request<Patient[]>("/api/patients"),
   getPatient: (id = 1) => request<Patient>(`/api/patients/${id}`),
   createPatient: (payload: {

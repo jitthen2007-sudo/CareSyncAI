@@ -1,5 +1,14 @@
 export type UserRole = "patient" | "doctor" | "driver";
 
+export interface ActiveUserSession {
+  id: number;
+  name: string;
+  role: UserRole;
+  profile: Patient | Doctor | AmbulanceDriver;
+}
+
+export const AUTH_STORAGE_KEY = "caresync_active_user";
+
 export type AppSection =
   | "dashboard"
   | "doctors"

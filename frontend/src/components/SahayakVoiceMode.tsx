@@ -128,9 +128,25 @@ const LANGUAGES: {
   },
 ];
 
+function mapPreferredLanguage(pref?: string): SahayakLanguage {
+  const lower = (pref || "").toLowerCase();
+  if (lower.includes("kannada")) return "kn-IN";
+  if (lower.includes("tamil")) return "ta-IN";
+  if (lower.includes("hindi")) return "hi-IN";
+  return "en-IN";
+}
+
 export function SahayakVoiceMode({ patient, onDataChanged }: SahayakVoiceModeProps) {
-  const [language, setLanguage] = useState<SahayakLanguage>("en-IN");
+  const [language, setLanguage] = useState<SahayakLanguage>(() =>
+    mapPreferredLanguage(patient?.preferred_language)
+  );
   const [speechSpeed, setSpeechSpeed] = useState<"slow" | "normal">("slow");
+
+  useEffect(() => {
+    if (patient?.preferred_language) {
+      setLanguage(mapPreferredLanguage(patient.preferred_language));
+    }
+  }, [patient?.preferred_language]);
   const [autoLoop, setAutoLoop] = useState(true);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);

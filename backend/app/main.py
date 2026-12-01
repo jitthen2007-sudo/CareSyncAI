@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, timedelta
 import io
 import math
 from typing import List, Optional
@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pypdf import PdfReader
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -39,6 +40,7 @@ from .schemas import (
     AppointmentCreate,
     AppointmentOut,
     AppointmentStatusUpdate,
+    AuthEnterRoleRequest,
     BloodRequestCreate,
     BloodRequestOut,
     BloodStockOut,
@@ -446,6 +448,186 @@ def create_or_update_ambulance(payload: AmbulanceCreate, db: Session = Depends(g
 @app.post("/api/admin/reset-data")
 def admin_reset_data(payload: AdminResetRequest, db: Session = Depends(get_db)):
     return reset_database(db, target=payload.target, mode=payload.mode)
+
+
+@app.post("/api/auth/enter-role")
+def auth_enter_role(payload: AuthEnterRoleRequest, db: Session = Depends(get_db)):
+    """Find existing user by Name + Role (updating changed fields) or create a new live record."""
+    clean_name = payload.name.strip()
+    norm_role = "driver" if payload.role == "ambulance" else payload.role
+
+    if norm_role == "patient":
+        existing = (
+            db.query(Patient)
+            .filter(func.lower(Patient.name) == clean_name.lower())
+            .first()
+        )
+        if existing:
+            if payload.age is not None:
+                existing.age = payload.age
+            if payload.gender:
+                existing.gender = payload.gender
+            if payload.blood_group:
+                existing.blood_group = payload.blood_group
+            if payload.phone:
+                existing.phone = payload.phone
+            if payload.allergies is not None:
+                existing.allergies = payload.allergies
+            if payload.chronic_conditions is not None:
+                existing.chronic_conditions = payload.chronic_conditions
+            if payload.preferred_language:
+                existing.preferred_language = payload.preferred_language
+            if payload.insurance_scheme:
+                existing.insurance_scheme = payload.insurance_scheme
+            db.commit()
+            db.refresh(existing)
+            return {
+                "id": existing.id,
+                "name": existing.name,
+                "role": "patient",
+                "is_new": False,
+                "profile": PatientOut.model_validate(existing).model_dump(),
+            }
+
+        created = Patient(
+            name=clean_name,
+            age=payload.age if payload.age is not None else 30,
+            gender=payload.gender or "Male",
+            phone=payload.phone or "+91 98450 00000",
+            email=f"{clean_name.lower().replace(' ', '.')}@caresync.in",
+            abha_id=f"91-{abs(hash(clean_name)) % 9000 + 1000}-{(abs(hash(clean_name)) // 7) % 9000 + 1000}-1024",
+            blood_group=payload.blood_group or "O+",
+            allergies=payload.allergies or [],
+            chronic_conditions=payload.chronic_conditions or [],
+            emergency_contact_name="Emergency Contact",
+            emergency_contact_phone=payload.phone or "+91 98450 00000",
+            address="Bengaluru, Karnataka",
+            city="Bengaluru, Karnataka",
+            insurance_scheme=payload.insurance_scheme or "None",
+            preferred_language=payload.preferred_language or "English",
+        )
+        db.add(created)
+        db.commit()
+        db.refresh(created)
+        return {
+            "id": created.id,
+            "name": created.name,
+            "role": "patient",
+            "is_new": True,
+            "profile": PatientOut.model_validate(created).model_dump(),
+        }
+
+    if norm_role == "doctor":
+        existing = (
+            db.query(Doctor)
+            .filter(func.lower(Doctor.name) == clean_name.lower())
+            .first()
+        )
+        if existing:
+            if payload.specialty:
+                existing.specialty = payload.specialty
+            if payload.registration_number:
+                existing.registration_number = payload.registration_number
+            if payload.hospital_name:
+                existing.hospital_name = payload.hospital_name
+            if payload.city:
+                existing.locality = payload.city
+            if payload.languages:
+                existing.languages = payload.languages
+            if payload.consultation_fee_inr is not None:
+                existing.consultation_fee_inr = payload.consultation_fee_inr
+            if payload.accepted_schemes is not None:
+                existing.accepted_schemes = payload.accepted_schemes
+            existing.availability_status = "Online"
+            db.commit()
+            db.refresh(existing)
+            return {
+                "id": existing.id,
+                "name": existing.name,
+                "role": "doctor",
+                "is_new": False,
+                "profile": DoctorOut.model_validate(existing).model_dump(),
+            }
+
+        today_str = date.today().isoformat()
+        tomorrow_str = (date.today() + timedelta(days=1)).isoformat()
+        default_slots = [
+            {"id": f"doc-{abs(hash(clean_name)) % 9999}-1", "date": today_str, "time": "11:00 AM", "is_booked": False},
+            {"id": f"doc-{abs(hash(clean_name)) % 9999}-2", "date": today_str, "time": "03:30 PM", "is_booked": False},
+            {"id": f"doc-{abs(hash(clean_name)) % 9999}-3", "date": tomorrow_str, "time": "10:00 AM", "is_booked": False},
+        ]
+        created = Doctor(
+            name=clean_name,
+            specialty=payload.specialty or "General Physician",
+            qualifications="MBBS, MD",
+            registration_number=payload.registration_number or "KMC-2026-8841",
+            hospital_name=payload.hospital_name or "CareSync Clinic, Bengaluru",
+            locality=payload.city or "Bengaluru, Karnataka",
+            languages=payload.languages or ["English", "Kannada"],
+            consultation_fee_inr=payload.consultation_fee_inr if payload.consultation_fee_inr is not None else 500,
+            availability_status="Online",
+            rating=4.9,
+            experience_years=8,
+            accepted_schemes=payload.accepted_schemes or ["Ayushman Bharat (PM-JAY)"],
+            slots=default_slots,
+        )
+        db.add(created)
+        db.commit()
+        db.refresh(created)
+        return {
+            "id": created.id,
+            "name": created.name,
+            "role": "doctor",
+            "is_new": True,
+            "profile": DoctorOut.model_validate(created).model_dump(),
+        }
+
+    # Ambulance Driver
+    existing = (
+        db.query(AmbulanceDriver)
+        .filter(func.lower(AmbulanceDriver.name) == clean_name.lower())
+        .first()
+    )
+    if existing:
+        if payload.phone:
+            existing.phone = payload.phone
+        if payload.vehicle_number:
+            existing.vehicle_number = payload.vehicle_number
+        if payload.ambulance_type:
+            existing.ambulance_type = payload.ambulance_type
+        if payload.base_location:
+            existing.base_location = payload.base_location
+        existing.duty_status = "Available"
+        db.commit()
+        db.refresh(existing)
+        return {
+            "id": existing.id,
+            "name": existing.name,
+            "role": "driver",
+            "is_new": False,
+            "profile": AmbulanceDriverOut.model_validate(existing).model_dump(),
+        }
+
+    created = AmbulanceDriver(
+        name=clean_name,
+        phone=payload.phone or "+91 98455 00000",
+        vehicle_number=payload.vehicle_number or "KA-01-AB-1234",
+        ambulance_type=payload.ambulance_type or "Advanced Life Support (ALS)",
+        base_location=payload.base_location or "RR Nagar / Kengeri, Bengaluru",
+        lat=12.9718,
+        lng=77.6412,
+        duty_status="Available",
+    )
+    db.add(created)
+    db.commit()
+    db.refresh(created)
+    return {
+        "id": created.id,
+        "name": created.name,
+        "role": "driver",
+        "is_new": True,
+        "profile": AmbulanceDriverOut.model_validate(created).model_dump(),
+    }
 
 
 @app.patch("/api/ambulance/drivers/{driver_id}/status", response_model=AmbulanceDriverOut)

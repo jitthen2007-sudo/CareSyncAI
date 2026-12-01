@@ -128,27 +128,27 @@ export function Navbar({
             <button
               type="button"
               onClick={onOpenDataManager}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 text-[#334155] text-xs font-bold transition-colors"
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 text-[#334155] text-xs font-bold transition-colors"
               title="Manage or Reset Demo Data"
             >
               <Database className="w-3.5 h-3.5 text-[#0D9488]" />
-              <span className="hidden xl:inline">Manage / Reset Data</span>
-              <span className="xl:hidden">Data</span>
+              <span className="hidden 2xl:inline">Manage / Reset Data</span>
+              <span className="2xl:hidden">Data</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenAI}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0284C7] border border-sky-200 text-sm font-bold transition-colors"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0284C7] border border-sky-200 text-xs sm:text-sm font-bold transition-colors"
             >
               <Sparkles className="w-4 h-4" />
-              <span className="hidden sm:inline">AI Care</span>
+              <span className="hidden sm:inline">AI</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenSOS}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-sm font-bold shadow-sm transition-colors"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors"
             >
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
@@ -157,15 +157,29 @@ export function Navbar({
               <span>SOS</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onLogout}
-              title={`Signed in: ${signedInLabel}. Switch role / Sign out`}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-bold"
-            >
-              <LogOut className="w-4 h-4 text-[#475569]" />
-              <span>Switch Portal</span>
-            </button>
+            {/* Logged-in User Name • Role Pill + Switch / Logout */}
+            <div className="hidden sm:flex items-center gap-1.5 pl-1">
+              <span
+                className={`px-3 py-1.5 rounded-full text-xs font-extrabold border truncate max-w-[170px] ${
+                  role === "doctor"
+                    ? "bg-sky-50 text-[#0284C7] border-sky-200"
+                    : role === "driver"
+                    ? "bg-red-50 text-[#DC2626] border-red-200"
+                    : "bg-teal-50 text-[#0D9488] border-teal-200"
+                }`}
+                title={signedInLabel}
+              >
+                {signedInLabel}
+              </span>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-bold shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5 text-[#475569]" />
+                <span>Switch / Logout</span>
+              </button>
+            </div>
 
             <button
               type="button"

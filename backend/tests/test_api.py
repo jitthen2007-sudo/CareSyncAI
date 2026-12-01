@@ -235,3 +235,69 @@ def test_admin_reset_and_custom_profile_crud():
         assert len(client.get("/api/patients").json()) >= 3
         assert len(client.get("/api/doctors").json()) >= 6
         assert len(client.get("/api/ambulance/drivers").json()) >= 2
+
+
+def test_auth_enter_role_upsert():
+    with TestClient(app) as client:
+        # Create new Patient via name-first login
+        p1 = client.post(
+            "/api/auth/enter-role",
+            json={
+                "name": "Jitthen",
+                "role": "patient",
+                "age": 24,
+                "gender": "Male",
+                "blood_group": "B+",
+                "phone": "+91 98450 99887",
+                "preferred_language": "Kannada",
+                "insurance_scheme": "Ayushman Bharat (PM-JAY)",
+            },
+        )
+        assert p1.status_code == 200
+        assert p1.json()["is_new"] is True
+        pid = p1.json()["id"]
+
+        # Re-enter with same name + role updates existing profile
+        p2 = client.post(
+            "/api/auth/enter-role",
+            json={"name": "jitthen", "role": "patient", "blood_group": "O+"},
+        )
+        assert p2.status_code == 200
+        assert p2.json()["is_new"] is False
+        assert p2.json()["id"] == pid
+        assert p2.json()["profile"]["blood_group"] == "O+"
+
+        # Create Doctor via enter-role
+        d1 = client.post(
+            "/api/auth/enter-role",
+            json={
+                "name": "Dr. Jeeva",
+                "role": "doctor",
+                "specialty": "Neurologist",
+                "registration_number": "KMC-2026-8841",
+                "hospital_name": "CareSync Neuro Centre",
+                "city": "Bengaluru",
+                "languages": ["English", "Tamil"],
+                "consultation_fee_inr": 700,
+                "accepted_schemes": ["Star Health"],
+            },
+        )
+        assert d1.status_code == 200
+        assert d1.json()["role"] == "doctor"
+        assert len(d1.json()["profile"]["slots"]) >= 3
+
+        # Create Ambulance Driver via enter-role
+        a1 = client.post(
+            "/api/auth/enter-role",
+            json={
+                "name": "Ravi Kumar",
+                "role": "ambulance",
+                "phone": "+91 98455 12345",
+                "vehicle_number": "KA-01-AB-1234",
+                "ambulance_type": "Basic Life Support (BLS)",
+                "base_location": "RR Nagar / Kengeri, Bengaluru",
+            },
+        )
+        assert a1.status_code == 200
+        assert a1.json()["role"] == "driver"
+        assert a1.json()["profile"]["vehicle_number"] == "KA-01-AB-1234"

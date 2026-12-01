@@ -226,6 +226,32 @@ class AdminResetRequest(BaseModel):
     mode: Literal["empty", "default_seed"] = "empty"
 
 
+class AuthEnterRoleRequest(BaseModel):
+    name: str = Field(..., min_length=1)
+    role: Literal["patient", "doctor", "driver", "ambulance"]
+    # Patient fields
+    age: Optional[int] = Field(None, ge=0, le=120)
+    gender: Optional[str] = None
+    blood_group: Optional[str] = None
+    phone: Optional[str] = None
+    allergies: Optional[List[str]] = None
+    chronic_conditions: Optional[List[str]] = None
+    preferred_language: Optional[str] = None
+    insurance_scheme: Optional[str] = None
+    # Doctor fields
+    specialty: Optional[str] = None
+    registration_number: Optional[str] = None
+    hospital_name: Optional[str] = None
+    city: Optional[str] = None
+    languages: Optional[List[str]] = None
+    consultation_fee_inr: Optional[int] = Field(None, ge=0)
+    accepted_schemes: Optional[List[str]] = None
+    # Ambulance Driver fields
+    vehicle_number: Optional[str] = None
+    ambulance_type: Optional[str] = None
+    base_location: Optional[str] = None
+
+
 class SOSCreate(BaseModel):
     patient_id: int = 1
     lat: float = 12.9784
