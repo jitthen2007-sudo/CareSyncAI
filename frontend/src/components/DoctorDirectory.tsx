@@ -21,7 +21,9 @@ interface DoctorDirectoryProps {
     doctorId: number,
     slot: SlotItem,
     consultationType: string,
-    symptomsSummary: string
+    symptomsSummary: string,
+    preferredLanguage?: string,
+    specialistRequired?: string
   ) => Promise<void>;
   onOpenAISymptoms: () => void;
   onOpenDataManager?: () => void;
@@ -44,17 +46,44 @@ export function DoctorDirectory({
   const [selectedDoctor, setSelectedDoctor] = useState<Doctor | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<SlotItem | null>(null);
   const [consultType, setConsultType] = useState<"Video" | "In-Clinic">("Video");
+  const [preferredLang, setPreferredLang] = useState<string>("English");
   const [symptoms, setSymptoms] = useState("");
   const [booking, setBooking] = useState(false);
   const [bookedMsg, setBookedMsg] = useState("");
 
   const specialties = useMemo(
-    () => ["All", ...Array.from(new Set(doctors.map((d) => d.specialty)))],
+    () => [
+      "All",
+      ...Array.from(
+        new Set([
+          "General Physician",
+          "Cardiologist",
+          "Neurologist",
+          "Dermatologist",
+          "Pediatrician",
+          "Orthopedic",
+          "ENT Specialist",
+          "Gynecologist",
+          ...doctors.map((d) => d.specialty),
+        ])
+      ),
+    ],
     [doctors]
   );
 
   const languages = useMemo(
-    () => ["All", ...Array.from(new Set(doctors.flatMap((d) => d.languages)))],
+    () => [
+      "All",
+      ...Array.from(
+        new Set([
+          "English",
+          "Kannada",
+          "Tamil",
+          "Hindi",
+          ...doctors.flatMap((d) => d.languages),
+        ])
+      ),
+    ],
     [doctors]
   );
 
@@ -92,10 +121,12 @@ export function DoctorDirectory({
         selectedDoctor.id,
         selectedSlot,
         consultType,
-        symptoms.trim() || `Consultation with ${selectedDoctor.name}`
+        symptoms.trim() || `Consultation with ${selectedDoctor.name}`,
+        preferredLang,
+        specialty !== "All" ? specialty : selectedDoctor.specialty
       );
       setBookedMsg(
-        `Booked ${selectedDoctor.name} on ${selectedSlot.date} at ${selectedSlot.time} (${consultType})!`
+        `Booked ${selectedDoctor.name} (${preferredLang}) on ${selectedSlot.date} at ${selectedSlot.time} (${consultType})!`
       );
       setSelectedDoctor(null);
       setSelectedSlot(null);
@@ -155,7 +186,7 @@ export function DoctorDirectory({
           >
             {specialties.map((s) => (
               <option key={s} value={s}>
-                {s === "All" ? "All Specialties" : s}
+                {s === "All" ? "All Specialists" : s}
               </option>
             ))}
           </select>
@@ -167,7 +198,7 @@ export function DoctorDirectory({
           >
             {languages.map((l) => (
               <option key={l} value={l}>
-                {l === "All" ? "All Languages" : l}
+                {l === "All" ? "Any Language" : l}
               </option>
             ))}
           </select>
@@ -321,6 +352,9 @@ export function DoctorDirectory({
                       onClick={() => {
                         setSelectedDoctor(doc);
                         setSelectedSlot(slot);
+                        setPreferredLang(
+                          language !== "All" ? language : doc.languages?.[0] || "English"
+                        );
                       }}
                       className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors tabular-nums ${
                         slot.is_booked
@@ -370,6 +404,23 @@ export function DoctorDirectory({
                   <span>{type} Consult</span>
                 </button>
               ))}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#334155] mb-1">
+                Preferred Consultation Language
+              </label>
+              <select
+                value={preferredLang}
+                onChange={(e) => setPreferredLang(e.target.value)}
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm font-semibold text-[#0F172A]"
+              >
+                {["English", "Kannada", "Tamil", "Hindi"].map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>

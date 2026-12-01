@@ -122,11 +122,19 @@ class AppointmentCreate(BaseModel):
     slot_date: str
     slot_time: str
     consultation_type: str = "Video"
+    preferred_language: Optional[str] = None
+    specialist_required: Optional[str] = None
+    specialist_type: Optional[str] = None
     symptoms_summary: str = ""
+    symptoms: Optional[str] = None
 
 
 class AppointmentStatusUpdate(BaseModel):
-    status: str = Field(..., pattern="^(Scheduled|In-Progress|Completed|Cancelled)$")
+    status: str = Field(..., pattern="^(pending|accepted|Scheduled|In-Progress|Completed|Cancelled)$")
+
+
+class AppointmentAcceptRequest(BaseModel):
+    doctor_id: Optional[int] = None
 
 
 class AppointmentOut(BaseModel):
@@ -134,9 +142,11 @@ class AppointmentOut(BaseModel):
     patient_id: int
     doctor_id: int
     hospital_id: Optional[int] = None
+    hospital_name: Optional[str] = None
     patient_name: Optional[str] = None
     patient_age: Optional[int] = None
     patient_gender: Optional[str] = None
+    patient_blood_group: Optional[str] = None
     patient_abha_id: Optional[str] = None
     patient_allergies: Optional[List[str]] = None
     doctor_name: Optional[str] = None
@@ -146,6 +156,9 @@ class AppointmentOut(BaseModel):
     slot_time: str
     status: str
     consultation_type: str
+    preferred_language: str = "English"
+    specialist_required: str = ""
+    specialist_type: Optional[str] = None
     symptoms_summary: str
     ai_pre_visit_brief: str
     vitals: Dict[str, Any]
@@ -317,13 +330,16 @@ class SOSCreate(BaseModel):
     chronic_conditions: Optional[List[str]] = None
     lat: float = 12.9784
     lng: float = 77.6408
-    location_label: str = "Bengaluru Live GPS"
+    location_label: Optional[str] = None
+    address: Optional[str] = None
+    status: Optional[str] = "active"
 
 
 class SOSOut(BaseModel):
     id: int
     patient_id: int
     driver_id: Optional[int]
+    assigned_driver_id: Optional[int] = None
     driver_name: Optional[str] = None
     driver_vehicle: Optional[str] = None
     driver_phone: Optional[str] = None
@@ -335,6 +351,7 @@ class SOSOut(BaseModel):
     lat: float
     lng: float
     location_label: str
+    address: Optional[str] = None
     status: str
     distance_km: float
     eta_minutes: int
@@ -345,7 +362,7 @@ class SOSOut(BaseModel):
 
 class SOSActionUpdate(BaseModel):
     driver_id: int
-    status: str = Field(..., pattern="^(Active|Dispatched|Arrived|Resolved)$")
+    status: str = Field(..., pattern="^(active|accepted|Active|Dispatched|Arrived|Resolved)$")
 
 
 class SOSAcceptRequest(BaseModel):

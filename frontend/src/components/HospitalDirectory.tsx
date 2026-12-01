@@ -19,20 +19,38 @@ import {
 import { api } from "@/lib/api";
 import { Doctor, Hospital, SlotItem } from "@/lib/types";
 
+const SPECIALIST_OPTIONS = [
+  "All Specialists",
+  "General Physician",
+  "Cardiologist",
+  "Neurologist",
+  "Dermatologist",
+  "Pediatrician",
+  "Orthopedic",
+  "ENT Specialist",
+  "Gynecologist",
+];
+
+const LANGUAGE_OPTIONS = ["Any Language", "English", "Kannada", "Tamil", "Hindi"];
+
 interface HospitalDirectoryProps {
   hospitals: Hospital[];
+  defaultLanguage?: string;
   onBookSlot: (
     doctorId: number,
     hospitalId: number,
     slot: SlotItem,
     consultationType: string,
-    symptomsSummary: string
+    symptomsSummary: string,
+    preferredLanguage: string,
+    specialistRequired: string
   ) => Promise<void>;
   onOpenAISymptoms: () => void;
 }
 
 export function HospitalDirectory({
   hospitals,
+  defaultLanguage = "Any Language",
   onBookSlot,
   onOpenAISymptoms,
 }: HospitalDirectoryProps) {
@@ -44,10 +62,17 @@ export function HospitalDirectory({
   const [hospitalDoctors, setHospitalDoctors] = useState<Doctor[]>([]);
   const [loadingDocs, setLoadingDocs] = useState(false);
 
+  // Specialist & Language Preference Filters
+  const [specialistPref, setSpecialistPref] = useState<string>("All Specialists");
+  const [languagePref, setLanguagePref] = useState<string>(
+    LANGUAGE_OPTIONS.includes(defaultLanguage) ? defaultLanguage : "Any Language"
+  );
+
   // Booking modal state
   const [bookingDoctor, setBookingDoctor] = useState<Doctor | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<SlotItem | null>(null);
   const [consultType, setConsultType] = useState<"Video" | "In-Clinic">("Video");
+  const [bookingLang, setBookingLang] = useState<string>("English");
   const [symptoms, setSymptoms] = useState("");
   const [bookingBusy, setBookingBusy] = useState(false);
   const [bookingMsg, setBookingMsg] = useState("");
@@ -92,21 +117,53 @@ export function HospitalDirectory({
     });
   }, [hospitals, typeFilter, availableOnly, search]);
 
+  const exactMatchingDoctors = useMemo(() => {
+    return hospitalDoctors.filter((doc) => {
+      if (
+        specialistPref !== "All Specialists" &&
+        doc.specialty.toLowerCase() !== specialistPref.toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        languagePref !== "Any Language" &&
+        !(doc.languages || []).some((l) => l.toLowerCase() === languagePref.toLowerCase())
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [hospitalDoctors, specialistPref, languagePref]);
+
+  const noExactMatchFallback =
+    hospitalDoctors.length > 0 && exactMatchingDoctors.length === 0;
+  const displayedDoctors = noExactMatchFallback ? hospitalDoctors : exactMatchingDoctors;
+
   async function confirmBooking(e: React.FormEvent) {
     e.preventDefault();
     if (!bookingDoctor || !selectedSlot || !selectedHospital) return;
     setBookingBusy(true);
     setBookingErr("");
     try {
+      const chosenLang =
+        bookingLang && bookingLang !== "Any Language"
+          ? bookingLang
+          : languagePref !== "Any Language"
+          ? languagePref
+          : "English";
+      const chosenSpecialist =
+        specialistPref !== "All Specialists" ? specialistPref : bookingDoctor.specialty;
       await onBookSlot(
         bookingDoctor.id,
         selectedHospital.id,
         selectedSlot,
         consultType,
-        symptoms.trim() || `Consultation at ${selectedHospital.name}`
+        symptoms.trim() || `Consultation at ${selectedHospital.name}`,
+        chosenLang,
+        chosenSpecialist
       );
       setBookingMsg(
-        `Slot booked with ${bookingDoctor.name} at ${selectedHospital.name} (${selectedSlot.date} · ${selectedSlot.time})!`
+        `Slot booked with ${bookingDoctor.name} (${chosenLang}) at ${selectedHospital.name} (${selectedSlot.date} · ${selectedSlot.time}) — awaiting doctor acceptance!`
       );
       setBookingDoctor(null);
       setSelectedSlot(null);
@@ -236,12 +293,79 @@ export function HospitalDirectory({
         ) : (
           /* AVAILABLE HOSPITAL: DOCTORS INSIDE */
           <section className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-extrabold text-[#0F172A] flex items-center gap-2">
-                <Stethoscope className="w-5 h-5 text-[#0D9488]" />
-                <span>Doctors Inside {selectedHospital.name} ({hospitalDoctors.length})</span>
-              </h2>
+            {/* Specialist & Language Preferences Bar */}
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-4 sm:p-5 shadow-sm space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-extrabold text-[#0F172A] flex items-center gap-2">
+                    <Stethoscope className="w-5 h-5 text-[#0D9488]" />
+                    <span>
+                      Doctors Inside {selectedHospital.name} ({displayedDoctors.length})
+                    </span>
+                  </h2>
+                  <p className="text-xs text-[#334155]">
+                    Choose your preferred specialist & consultation language — passed directly to the doctor.
+                  </p>
+                </div>
+                {(specialistPref !== "All Specialists" || languagePref !== "Any Language") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSpecialistPref("All Specialists");
+                      setLanguagePref("Any Language");
+                    }}
+                    className="text-xs font-bold text-[#0284C7] hover:underline self-start sm:self-center"
+                  >
+                    Clear Preferences
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-[#334155] mb-1">
+                    Specialist Preference
+                  </label>
+                  <select
+                    value={specialistPref}
+                    onChange={(e) => setSpecialistPref(e.target.value)}
+                    aria-label="Specialist Preference"
+                    className="w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-semibold text-[#0F172A]"
+                  >
+                    {SPECIALIST_OPTIONS.map((sp) => (
+                      <option key={sp} value={sp}>
+                        {sp}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#334155] mb-1">
+                    Preferred Consultation Language
+                  </label>
+                  <select
+                    value={languagePref}
+                    onChange={(e) => setLanguagePref(e.target.value)}
+                    aria-label="Preferred Consultation Language"
+                    className="w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 py-2.5 text-sm font-semibold text-[#0F172A]"
+                  >
+                    {LANGUAGE_OPTIONS.map((lang) => (
+                      <option key={lang} value={lang}>
+                        {lang}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
             </div>
+
+            {noExactMatchFallback && (
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs sm:text-sm font-semibold text-amber-900">
+                No exact match found for <strong>{specialistPref}</strong> ({languagePref}) in{" "}
+                <strong>{selectedHospital.name}</strong> right now. Showing other available doctors in this hospital below:
+              </div>
+            )}
 
             {bookingMsg && (
               <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-semibold text-emerald-900 flex items-center gap-2">
@@ -265,7 +389,7 @@ export function HospitalDirectory({
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {hospitalDoctors.map((doc) => (
+                {displayedDoctors.map((doc) => (
                   <div
                     key={doc.id}
                     className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-sm flex flex-col justify-between gap-4"
@@ -318,6 +442,11 @@ export function HospitalDirectory({
                               setBookingErr("");
                               setBookingDoctor(doc);
                               setSelectedSlot(slot);
+                              setBookingLang(
+                                languagePref !== "Any Language"
+                                  ? languagePref
+                                  : doc.languages?.[0] || "English"
+                              );
                             }}
                             className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors tabular-nums ${
                               slot.is_booked
@@ -374,6 +503,23 @@ export function HospitalDirectory({
                     <span>{type} Consult</span>
                   </button>
                 ))}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#334155] mb-1">
+                  Preferred Consultation Language
+                </label>
+                <select
+                  value={bookingLang}
+                  onChange={(e) => setBookingLang(e.target.value)}
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-sm font-semibold text-[#0F172A]"
+                >
+                  {["English", "Kannada", "Tamil", "Hindi"].map((l) => (
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>

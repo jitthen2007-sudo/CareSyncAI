@@ -87,9 +87,12 @@ export interface Appointment {
   id: number;
   patient_id: number;
   doctor_id: number;
+  hospital_id?: number | null;
+  hospital_name?: string;
   patient_name?: string;
   patient_age?: number;
   patient_gender?: string;
+  patient_blood_group?: string;
   patient_abha_id?: string;
   patient_allergies?: string[];
   doctor_name?: string;
@@ -97,8 +100,11 @@ export interface Appointment {
   doctor_hospital?: string;
   slot_date: string;
   slot_time: string;
-  status: "Scheduled" | "In-Progress" | "Completed" | "Cancelled";
+  status: "pending" | "accepted" | "Scheduled" | "In-Progress" | "Completed" | "Cancelled";
   consultation_type: string;
+  preferred_language?: string;
+  specialist_required?: string;
+  specialist_type?: string;
   symptoms_summary: string;
   ai_pre_visit_brief: string;
   vitals: Record<string, string>;
@@ -165,6 +171,7 @@ export interface SOSAlert {
   id: number;
   patient_id: number;
   driver_id?: number | null;
+  assigned_driver_id?: number | null;
   driver_name?: string | null;
   driver_vehicle?: string | null;
   driver_phone?: string | null;
@@ -176,7 +183,8 @@ export interface SOSAlert {
   lat: number;
   lng: number;
   location_label: string;
-  status: "Active" | "Dispatched" | "Arrived" | "Resolved";
+  address?: string;
+  status: "active" | "accepted" | "Active" | "Dispatched" | "Arrived" | "Resolved";
   distance_km: number;
   eta_minutes: number;
   created_at: string;

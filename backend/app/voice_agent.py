@@ -234,10 +234,13 @@ def _exec_book_consultation(
     appt = Appointment(
         patient_id=patient.id,
         doctor_id=doctor.id,
+        hospital_id=doctor.hospital_id,
         slot_date=chosen_date,
         slot_time=chosen_time,
-        status="Scheduled",
+        status="pending",
         consultation_type="Video",
+        preferred_language=patient.preferred_language or "English",
+        specialist_required=doctor.specialty,
         symptoms_summary=patient_symptoms_english,
         ai_pre_visit_brief=f"[Sahayak Voice Clinical Bridge] {patient_symptoms_english}. Patient allergies: {', '.join(patient.allergies or ['None'])}.",
         vitals={"bp": "128/82 mmHg", "hr": "80 bpm", "temp": "99.1 °F", "spo2": "98%"},
@@ -333,10 +336,9 @@ def _exec_trigger_emergency_sos(db: Session, patient_id: int, lat: float, lng: f
     patient = db.query(Patient).filter(Patient.id == patient_id).first()
     if not patient:
         return {"error": "Patient not found"}
-    driver = db.query(AmbulanceDriver).filter(AmbulanceDriver.id == 1).first()
     sos = SOSAlert(
         patient_id=patient.id,
-        driver_id=driver.id if driver else None,
+        driver_id=None,
         patient_name=patient.name,
         patient_phone=patient.phone,
         blood_group=patient.blood_group,
@@ -345,7 +347,7 @@ def _exec_trigger_emergency_sos(db: Session, patient_id: int, lat: float, lng: f
         lat=lat,
         lng=lng,
         location_label="Live GPS via CareSync Sahayak Voice SOS · Bengaluru",
-        status="Active",
+        status="active",
         distance_km=1.8,
         eta_minutes=5,
     )

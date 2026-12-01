@@ -22,18 +22,13 @@ import type {
   VoiceAgentResponse,
 } from "./types";
 
-function getApiBase(): string {
-  if (process.env.NEXT_PUBLIC_API_URL) {
-    return process.env.NEXT_PUBLIC_API_URL;
-  }
-  if (typeof window !== "undefined") {
-    return `${window.location.protocol}//${window.location.hostname}:8000`;
-  }
-  return "http://127.0.0.1:8000";
-}
+const API_BASE = (
+  process.env.NEXT_PUBLIC_API_URL || "https://care-sync-ai-2p1a.vercel.app"
+).replace(/\/+$/, "");
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${getApiBase()}${path}`, {
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  const res = await fetch(`${API_BASE}${cleanPath}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -212,11 +207,18 @@ export const api = {
     slot_date: string;
     slot_time: string;
     consultation_type: string;
+    preferred_language?: string;
+    specialist_required?: string;
     symptoms_summary: string;
   }) =>
     request<Appointment>("/api/appointments", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  acceptAppointment: (appointmentId: number, doctorId?: number) =>
+    request<Appointment>(`/api/appointments/${appointmentId}/accept`, {
+      method: "POST",
+      body: JSON.stringify(doctorId ? { doctor_id: doctorId } : {}),
     }),
   updateAppointmentStatus: (id: number, status: Appointment["status"]) =>
     request<Appointment>(`/api/appointments/${id}/status`, {
@@ -245,7 +247,10 @@ export const api = {
     }),
 
   getSOSAlerts: () => request<SOSAlert[]>("/api/sos"),
-  getActiveSOSAlerts: () => request<SOSAlert[]>("/api/sos/active"),
+  getActiveSOSAlerts: (driverId?: number) =>
+    request<SOSAlert[]>(
+      driverId ? `/api/sos/active?driver_id=${driverId}` : "/api/sos/active"
+    ),
   triggerSOS: (payload: {
     patient_id?: number;
     patient_name?: string;
@@ -256,10 +261,16 @@ export const api = {
     lat: number;
     lng: number;
     location_label: string;
+    address?: string;
+    status?: string;
   }) =>
     request<SOSAlert>("/api/sos/trigger", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        address: payload.address || payload.location_label,
+        status: payload.status || "active",
+      }),
     }),
   acceptSOS: (sosId: number, payload: { driver_id?: number; driver_name?: string; vehicle_number?: string }) =>
     request<SOSAlert>(`/api/sos/${sosId}/accept`, {
@@ -342,7 +353,7 @@ export const api = {
   explainReportFile: async (file: File): Promise<AIReportExplanation> => {
     const formData = new FormData();
     formData.append("file", file);
-    const res = await fetch(`${getApiBase()}/api/ai/explain-report-file`, {
+    const res = await fetch(`${API_BASE}/api/ai/explain-report-file`, {
       method: "POST",
       body: formData,
     });

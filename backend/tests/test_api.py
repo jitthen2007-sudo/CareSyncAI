@@ -93,7 +93,7 @@ def test_signup_login_hospital_doctors_slot_lock_and_atomic_sos():
         assert hosp_docs[0]["id"] == did
         assert hosp_docs[0]["is_online"] is True
 
-        # 3. Slot Locking: Patient A books slot 0, Patient B cannot double-book same slot
+        # 3. Slot Locking & Language/Specialist Preferences + Doctor Accept flow
         slot0 = hosp_docs[0]["slots"][0]
         b1 = client.post(
             "/api/appointments",
@@ -104,10 +104,22 @@ def test_signup_login_hospital_doctors_slot_lock_and_atomic_sos():
                 "slot_id": slot0["id"],
                 "slot_date": slot0["date"],
                 "slot_time": slot0["time"],
+                "preferred_language": "Kannada",
+                "specialist_required": "Cardiologist",
                 "symptoms_summary": "High fever",
             },
         )
         assert b1.status_code == 200
+        b1_data = b1.json()
+        assert b1_data["status"] == "pending"
+        assert b1_data["preferred_language"] == "Kannada"
+        assert b1_data["specialist_required"] == "Cardiologist"
+        assert b1_data["patient_blood_group"] == "O+"
+        assert "SPARSH" in (b1_data["hospital_name"] or "")
+
+        acc = client.post(f"/api/appointments/{b1_data['id']}/accept", json={"doctor_id": did})
+        assert acc.status_code == 200
+        assert acc.json()["status"] == "accepted"
 
         b2 = client.post(
             "/api/appointments",
@@ -126,7 +138,9 @@ def test_signup_login_hospital_doctors_slot_lock_and_atomic_sos():
         # Patient-scoped & Doctor-scoped appointment queries
         assert len(client.get(f"/api/appointments?patient_id={pid_a}").json()) == 1
         assert len(client.get(f"/api/appointments?patient_id={pid_b}").json()) == 0
-        assert len(client.get(f"/api/appointments?doctor_id={did}").json()) == 1
+        doc_appts = client.get(f"/api/appointments?doctor_id={did}").json()
+        assert len(doc_appts) == 1
+        assert doc_appts[0]["status"] == "accepted"
 
         # 4. Two Ambulance Drivers sign up -> Atomic SOS Claiming
         drv1 = client.post(
@@ -156,14 +170,30 @@ def test_signup_login_hospital_doctors_slot_lock_and_atomic_sos():
 
         sos = client.post(
             "/api/sos/trigger",
-            json={"patient_id": pid_a, "lat": 12.9279, "lng": 77.5204, "location_label": "RR Nagar"},
+            json={
+                "patient_id": pid_a,
+                "lat": 12.9279,
+                "lng": 77.5204,
+                "address": "RR Nagar, Bengaluru",
+                "status": "active",
+            },
         )
         assert sos.status_code == 200
+        assert sos.json()["status"] == "active"
         sid = sos.json()["id"]
+
+        active_for_drv1 = client.get(f"/api/sos/active?driver_id={drv1}").json()
+        assert any(a["id"] == sid for a in active_for_drv1)
 
         claim1 = client.post(f"/api/sos/{sid}/accept", json={"driver_id": drv1})
         assert claim1.status_code == 200
         assert claim1.json()["driver_id"] == drv1
+        assert claim1.json()["assigned_driver_id"] == drv1
+        assert claim1.json()["status"] == "accepted"
+
+        # Assigned driver still sees accepted alert in /api/sos/active?driver_id=...
+        post_claim_drv1 = client.get(f"/api/sos/active?driver_id={drv1}").json()
+        assert any(a["id"] == sid and a["status"] == "accepted" for a in post_claim_drv1)
 
         # Second driver trying to claim same SOS receives 409 Conflict
         claim2 = client.post(f"/api/sos/{sid}/accept", json={"driver_id": drv2})

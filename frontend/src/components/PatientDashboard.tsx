@@ -161,7 +161,7 @@ export function PatientDashboard({
 
   return (
     <div className="space-y-6">
-      {activePatientSOS && activePatientSOS.status !== "Resolved" && (
+      {activePatientSOS && activePatientSOS.status.toLowerCase() !== "resolved" && (
         <div className="rounded-2xl border-2 border-[#DC2626] bg-red-50 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
           <div className="flex items-start gap-3.5">
             <div className="w-11 h-11 rounded-xl bg-[#DC2626] text-white flex items-center justify-center shrink-0 animate-pulse">
@@ -177,10 +177,11 @@ export function PatientDashboard({
                 </span>
               </div>
               <p className="text-sm text-[#334155] mt-1">
-                Dispatch Location: {activePatientSOS.location_label} ·{" "}
+                Dispatch Location: {activePatientSOS.address || activePatientSOS.location_label} ·{" "}
                 {activePatientSOS.driver_name ? (
                   <>
-                    Driver: <strong className="text-[#0F172A]">{activePatientSOS.driver_name}</strong> · Vehicle{" "}
+                    Driver: <strong className="text-[#0F172A]">{activePatientSOS.driver_name}</strong>
+                    {activePatientSOS.driver_phone ? ` (${activePatientSOS.driver_phone})` : ""} · Vehicle{" "}
                     <strong className="text-[#0D9488]">{activePatientSOS.driver_vehicle}</strong>
                   </>
                 ) : (
@@ -190,7 +191,9 @@ export function PatientDashboard({
             </div>
           </div>
           <div className="text-xs font-semibold text-[#DC2626] bg-white px-3.5 py-2 rounded-xl border border-red-200">
-            Hospital Triage & Driver Notified
+            {activePatientSOS.driver_name
+              ? "Ambulance Accepted & En Route"
+              : "Hospital Triage & Drivers Notified"}
           </div>
         </div>
       )}
@@ -327,7 +330,12 @@ export function PatientDashboard({
             </div>
           ) : (
             <div className="space-y-3">
-              {appointments.map((appt) => (
+              {appointments.map((appt) => {
+                const normStatus = appt.status.toLowerCase();
+                const isPending = normStatus === "pending" || normStatus === "scheduled";
+                const isAccepted = normStatus === "accepted" || normStatus === "in-progress";
+                const isCompleted = normStatus === "completed";
+                return (
                 <div
                   key={appt.id}
                   className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -338,14 +346,25 @@ export function PatientDashboard({
                       <span className="text-xs px-2 py-0.5 rounded-full bg-teal-50 text-[#0D9488] font-semibold">
                         {appt.doctor_specialty}
                       </span>
+                      {appt.preferred_language && (
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-sky-50 text-[#0284C7] border border-sky-200 font-semibold">
+                          {appt.preferred_language}
+                        </span>
+                      )}
                       <span
                         className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
-                          appt.status === "Completed"
+                          isCompleted
                             ? "bg-emerald-100 text-[#10B981]"
-                            : "bg-sky-100 text-[#0284C7]"
+                            : isAccepted
+                            ? "bg-emerald-100 text-[#0F766E] border border-emerald-200"
+                            : "bg-amber-100 text-amber-800 border border-amber-200"
                         }`}
                       >
-                        {appt.status}
+                        {isPending
+                          ? "Pending Doctor Acceptance"
+                          : isAccepted
+                          ? "Accepted · Video Ready"
+                          : appt.status}
                       </span>
                     </div>
                     <p className="text-sm text-[#334155]">{appt.doctor_hospital}</p>
@@ -366,7 +385,7 @@ export function PatientDashboard({
                       <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-white border border-[#E2E8F0] text-[#334155]">
                         {appt.consultation_type}
                       </span>
-                      {appt.status !== "Completed" && (
+                      {isAccepted && (
                         <button
                           type="button"
                           onClick={() => onJoinVideoCall(appt)}
@@ -376,10 +395,16 @@ export function PatientDashboard({
                           <span>Join Live Video Call</span>
                         </button>
                       )}
+                      {isPending && (
+                        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+                          Awaiting Doctor...
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

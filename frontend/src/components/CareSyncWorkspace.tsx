@@ -131,16 +131,19 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
           const appts = await api.getAppointments({ doctor_id: currentUser.id });
           setAppointments(appts);
         } else if (currentUser.role === "driver") {
-          const [drvs, allSos] = await Promise.all([api.getDrivers(), api.getSOSAlerts()]);
+          const [drvs, activeSos] = await Promise.all([
+            api.getDrivers(),
+            api.getActiveSOSAlerts(currentUser.id),
+          ]);
           setDrivers(drvs);
-          setSosAlerts(allSos);
+          setSosAlerts(activeSos);
         }
 
         setError("");
       } catch (err) {
         setError(
           err instanceof Error
-            ? `Unable to reach CareSync API (${err.message}). Ensure FastAPI server is running on port 8000.`
+            ? `Unable to reach CareSync API (${err.message}). Please check your connection and retry.`
             : "Unable to connect to CareSync backend."
         );
       } finally {
@@ -212,13 +215,12 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
           setAppointments(appts);
           setSosAlerts(sos);
         } else if (userRole === "driver") {
-          const [drvs, activeSos, allSos] = await Promise.all([
+          const [drvs, activeSos] = await Promise.all([
             api.getDrivers(),
-            api.getActiveSOSAlerts(),
-            api.getSOSAlerts(),
+            api.getActiveSOSAlerts(uid),
           ]);
           setDrivers(drvs);
-          setSosAlerts(allSos.length >= activeSos.length ? allSos : activeSos);
+          setSosAlerts(activeSos);
         }
       } catch {
         // Silent 3s background sync
@@ -245,7 +247,9 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
     slot: SlotItem | null,
     consultationType: string,
     symptomsSummary: string,
-    hospitalId?: number
+    hospitalId?: number,
+    preferredLanguage?: string,
+    specialistRequired?: string
   ) {
     if (!sessionUser || sessionUser.role !== "patient") {
       throw new Error("Please log in as a Patient to book a consultation.");
@@ -259,6 +263,14 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
       slot_date: slot?.date || todayStr,
       slot_time: slot?.time || "04:00 PM",
       consultation_type: consultationType,
+      preferred_language:
+        preferredLanguage && preferredLanguage !== "Any Language"
+          ? preferredLanguage
+          : (sessionUser.profile as Patient)?.preferred_language || "English",
+      specialist_required:
+        specialistRequired && specialistRequired !== "All Specialists"
+          ? specialistRequired
+          : undefined,
       symptoms_summary: symptomsSummary,
     });
     await loadAll(false);
@@ -301,9 +313,11 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
       ? drivers.find((d) => d.id === sessionUser.id) || (sessionUser.profile as AmbulanceDriver)
       : null;
 
-  const activeSOSCount = sosAlerts.filter((s) => s.status !== "Resolved").length;
+  const activeSOSCount = sosAlerts.filter((s) => s.status.toLowerCase() !== "resolved").length;
   const activePatientSOS = activePatient
-    ? sosAlerts.find((s) => s.patient_id === activePatient.id && s.status !== "Resolved") || null
+    ? sosAlerts.find(
+        (s) => s.patient_id === activePatient.id && s.status.toLowerCase() !== "resolved"
+      ) || null
     : null;
 
   const roleTitle =
@@ -464,8 +478,9 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
             {section === "hospitals" && (
               <HospitalDirectory
                 hospitals={hospitals}
-                onBookSlot={(docId, hospId, slot, cType, sym) =>
-                  handleBookSlot(docId, slot, cType, sym, hospId)
+                defaultLanguage={(activePatient?.preferred_language as string) || "Any Language"}
+                onBookSlot={(docId, hospId, slot, cType, sym, prefLang, specReq) =>
+                  handleBookSlot(docId, slot, cType, sym, hospId, prefLang, specReq)
                 }
                 onOpenAISymptoms={() => {
                   setAiInitialTab("symptoms");
@@ -479,7 +494,9 @@ export function CareSyncWorkspace({ initialRole }: CareSyncWorkspaceProps) {
               <DoctorDirectory
                 doctors={doctors}
                 initialSchemeFilter={doctorSchemeFilter}
-                onBookSlot={(docId, slot, cType, sym) => handleBookSlot(docId, slot, cType, sym)}
+                onBookSlot={(docId, slot, cType, sym, prefLang, specReq) =>
+                  handleBookSlot(docId, slot, cType, sym, undefined, prefLang, specReq)
+                }
                 onOpenAISymptoms={() => {
                   setAiInitialTab("symptoms");
                   setAiSelectedReport(null);

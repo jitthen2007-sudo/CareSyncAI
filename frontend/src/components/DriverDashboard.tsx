@@ -43,11 +43,11 @@ export function DriverDashboard({
   const [actionError, setActionError] = useState("");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const lastActiveCountRef = useRef<number>(
-    sosAlerts.filter((s) => s.status === "Active").length
+    sosAlerts.filter((s) => s.status.toLowerCase() === "active").length
   );
 
   useEffect(() => {
-    const activeCount = sosAlerts.filter((s) => s.status === "Active").length;
+    const activeCount = sosAlerts.filter((s) => s.status.toLowerCase() === "active").length;
     if (soundEnabled && activeCount > lastActiveCountRef.current) {
       try {
         const AudioCtx =
@@ -237,12 +237,12 @@ export function DriverDashboard({
             </button>
           </div>
         )}
-        {sosAlerts.some((s) => s.status === "Active") && (
+        {sosAlerts.some((s) => s.status.toLowerCase() === "active") && (
           <div className="rounded-2xl bg-[#DC2626] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-md animate-pulse">
             <div className="flex items-center gap-2.5 text-sm font-extrabold">
               <ShieldAlert className="w-5 h-5 shrink-0" />
               <span>
-                INCOMING EMERGENCY SOS: {sosAlerts.filter((s) => s.status === "Active").length} patient(s) requesting immediate ambulance dispatch!
+                INCOMING EMERGENCY SOS: {sosAlerts.filter((s) => s.status.toLowerCase() === "active").length} patient(s) requesting immediate ambulance dispatch!
               </span>
             </div>
             <button
@@ -264,7 +264,7 @@ export function DriverDashboard({
             </h2>
           </div>
           <span className="text-xs font-semibold text-[#334155] tabular-nums">
-            {sosAlerts.filter((s) => s.status !== "Resolved").length} Open Dispatches
+            {sosAlerts.filter((s) => s.status.toLowerCase() !== "resolved").length} Open Dispatches
           </span>
         </div>
 
@@ -275,8 +275,11 @@ export function DriverDashboard({
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {sosAlerts.map((sos) => {
-              const isResolved = sos.status === "Resolved";
-              const isActive = sos.status === "Active";
+              const normStatus = sos.status.toLowerCase();
+              const isResolved = normStatus === "resolved";
+              const isActive = normStatus === "active";
+              const isAccepted = normStatus === "accepted" || normStatus === "dispatched";
+              const isArrived = normStatus === "arrived";
               return (
                 <div
                   key={sos.id}
@@ -295,9 +298,9 @@ export function DriverDashboard({
                           className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider ${
                             isActive
                               ? "bg-[#DC2626] text-white animate-pulse"
-                              : sos.status === "Dispatched"
+                              : isAccepted
                               ? "bg-[#0284C7] text-white"
-                              : sos.status === "Arrived"
+                              : isArrived
                               ? "bg-[#10B981] text-white"
                               : "bg-slate-200 text-[#334155]"
                           }`}
@@ -404,7 +407,7 @@ export function DriverDashboard({
                   </div>
 
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {sos.status === "Active" && (
+                    {isActive && (
                       <button
                         type="button"
                         disabled={updatingId === sos.id}
@@ -412,11 +415,15 @@ export function DriverDashboard({
                         className="flex-1 flex items-center justify-center gap-1.5 py-3 px-4 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm"
                       >
                         <Navigation className="w-4 h-4" />
-                        <span>Accept & Dispatch</span>
+                        <span>
+                          {updatingId === sos.id
+                            ? "Accepting Dispatch..."
+                            : "Accept & Dispatch Ambulance"}
+                        </span>
                       </button>
                     )}
 
-                    {sos.status === "Dispatched" && (
+                    {isAccepted && (
                       <button
                         type="button"
                         disabled={updatingId === sos.id}
@@ -428,7 +435,7 @@ export function DriverDashboard({
                       </button>
                     )}
 
-                    {(sos.status === "Dispatched" || sos.status === "Arrived") && (
+                    {(isAccepted || isArrived) && (
                       <button
                         type="button"
                         disabled={updatingId === sos.id}

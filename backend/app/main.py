@@ -7,7 +7,7 @@ import secrets
 from typing import List, Optional
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Body, Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pypdf import PdfReader
 from sqlalchemy import func, or_, text
@@ -39,6 +39,7 @@ from .schemas import (
     AdminResetRequest,
     AmbulanceCreate,
     AmbulanceDriverOut,
+    AppointmentAcceptRequest,
     AppointmentCreate,
     AppointmentOut,
     AppointmentStatusUpdate,
@@ -107,6 +108,8 @@ async def lifespan(_app: FastAPI):
                     ("doctors", "password_hash", "VARCHAR(200) DEFAULT ''"),
                     ("doctors", "hospital_id", "INTEGER"),
                     ("appointments", "hospital_id", "INTEGER"),
+                    ("appointments", "preferred_language", "VARCHAR(40) DEFAULT 'English'"),
+                    ("appointments", "specialist_required", "VARCHAR(80) DEFAULT ''"),
                     ("ambulance_drivers", "password_hash", "VARCHAR(200) DEFAULT ''"),
                     ("ambulance_drivers", "hospital_id", "INTEGER"),
                 ]
@@ -129,13 +132,14 @@ app = FastAPI(
     title="CareSync Telemedicine & Emergency API",
     version="2.0.0",
     description="Hospital-First multi-user healthcare, telemedicine, peer video, and emergency SOS API.",
+    redirect_slashes=False,
     lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -198,23 +202,33 @@ def _enrich_doctor(doc: Doctor) -> DoctorOut:
 def _enrich_appointment(appt: Appointment, db: Session) -> AppointmentOut:
     patient = db.query(Patient).filter(Patient.id == appt.patient_id).first()
     doctor = db.query(Doctor).filter(Doctor.id == appt.doctor_id).first()
+    hosp_id = appt.hospital_id or (doctor.hospital_id if doctor else None)
+    hospital = db.query(Hospital).filter(Hospital.id == hosp_id).first() if hosp_id else None
+    hospital_name = hospital.name if hospital else (doctor.hospital_name if doctor else "")
+    specialist_val = appt.specialist_required or (doctor.specialty if doctor else "")
+    pref_lang = appt.preferred_language or (patient.preferred_language if patient else "English") or "English"
     return AppointmentOut(
         id=appt.id,
         patient_id=appt.patient_id,
         doctor_id=appt.doctor_id,
-        hospital_id=appt.hospital_id or (doctor.hospital_id if doctor else None),
+        hospital_id=hosp_id,
+        hospital_name=hospital_name,
         patient_name=patient.name if patient else "Patient",
         patient_age=patient.age if patient else None,
         patient_gender=patient.gender if patient else None,
+        patient_blood_group=patient.blood_group if patient else None,
         patient_abha_id=patient.abha_id if patient else None,
         patient_allergies=patient.allergies if patient else [],
         doctor_name=doctor.name if doctor else "Doctor",
         doctor_specialty=doctor.specialty if doctor else "",
-        doctor_hospital=doctor.hospital_name if doctor else "",
+        doctor_hospital=hospital_name,
         slot_date=appt.slot_date,
         slot_time=appt.slot_time,
         status=appt.status,
         consultation_type=appt.consultation_type,
+        preferred_language=pref_lang,
+        specialist_required=specialist_val,
+        specialist_type=specialist_val,
         symptoms_summary=appt.symptoms_summary,
         ai_pre_visit_brief=appt.ai_pre_visit_brief,
         vitals=appt.vitals or {},
@@ -228,6 +242,7 @@ def _enrich_sos(sos: SOSAlert, db: Session) -> SOSOut:
         id=sos.id,
         patient_id=sos.patient_id,
         driver_id=sos.driver_id,
+        assigned_driver_id=sos.driver_id,
         driver_name=driver.name if driver else None,
         driver_vehicle=driver.vehicle_number if driver else None,
         driver_phone=driver.phone if driver else None,
@@ -239,6 +254,7 @@ def _enrich_sos(sos: SOSAlert, db: Session) -> SOSOut:
         lat=sos.lat,
         lng=sos.lng,
         location_label=sos.location_label,
+        address=sos.location_label,
         status=sos.status,
         distance_km=sos.distance_km,
         eta_minutes=sos.eta_minutes,
@@ -814,7 +830,7 @@ async def create_appointment(payload: AppointmentCreate, db: Session = Depends(g
         doctor.slots = updated_slots
         flag_modified(doctor, "slots")
 
-    symptoms = payload.symptoms_summary.strip() or "Teleconsultation requested."
+    symptoms = (payload.symptoms_summary or payload.symptoms or "").strip() or "Teleconsultation requested."
     ai_res = await analyze_symptoms(
         symptoms,
         {
@@ -825,19 +841,41 @@ async def create_appointment(payload: AppointmentCreate, db: Session = Depends(g
         },
     )
 
+    pref_lang = (payload.preferred_language or patient.preferred_language or "English").strip() or "English"
+    spec_req = (payload.specialist_required or payload.specialist_type or doctor.specialty or "").strip()
+
     appt = Appointment(
         patient_id=patient.id,
         doctor_id=doctor.id,
         hospital_id=payload.hospital_id or doctor.hospital_id,
         slot_date=payload.slot_date,
         slot_time=payload.slot_time,
-        status="Scheduled",
+        status="pending",
         consultation_type=payload.consultation_type,
+        preferred_language=pref_lang,
+        specialist_required=spec_req,
         symptoms_summary=symptoms,
         ai_pre_visit_brief=ai_res.get("structured_summary", symptoms),
         vitals={"bp": "124/80 mmHg", "hr": "78 bpm", "temp": "98.6 °F", "spo2": "99%"},
     )
     db.add(appt)
+    db.commit()
+    db.refresh(appt)
+    return _enrich_appointment(appt, db)
+
+
+@app.post("/api/appointments/{appointment_id}/accept", response_model=AppointmentOut)
+def accept_appointment(
+    appointment_id: int,
+    payload: Optional[AppointmentAcceptRequest] = Body(default=None),
+    db: Session = Depends(get_db),
+):
+    appt = db.query(Appointment).filter(Appointment.id == appointment_id).first()
+    if not appt:
+        raise HTTPException(status_code=404, detail="Appointment not found")
+    if payload and payload.doctor_id is not None and appt.doctor_id != payload.doctor_id:
+        raise HTTPException(status_code=403, detail="This appointment belongs to another doctor.")
+    appt.status = "accepted"
     db.commit()
     db.refresh(appt)
     return _enrich_appointment(appt, db)
@@ -931,13 +969,21 @@ def list_sos_alerts(db: Session = Depends(get_db)):
 
 
 @app.get("/api/sos/active", response_model=List[SOSOut])
-def list_active_sos_alerts(db: Session = Depends(get_db)):
-    alerts = (
-        db.query(SOSAlert)
-        .filter(SOSAlert.status != "Resolved")
-        .order_by(SOSAlert.id.desc())
-        .all()
-    )
+def list_active_sos_alerts(
+    driver_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+):
+    query = db.query(SOSAlert)
+    if driver_id is not None:
+        query = query.filter(
+            or_(
+                func.lower(SOSAlert.status) == "active",
+                (SOSAlert.driver_id == driver_id) & (func.lower(SOSAlert.status) != "resolved"),
+            )
+        )
+    else:
+        query = query.filter(func.lower(SOSAlert.status) != "resolved")
+    alerts = query.order_by(SOSAlert.id.desc()).all()
     return [_enrich_sos(a, db) for a in alerts]
 
 
@@ -952,6 +998,7 @@ def trigger_sos(payload: SOSCreate, db: Session = Depends(get_db)):
     dist = _haversine_km(payload.lat, payload.lng, driver.lat, driver.lng) if driver else 2.1
     dist = max(dist, 1.4)
     eta = max(4, int(round(dist * 2.5)))
+    loc_text = (payload.address or payload.location_label or "Bengaluru Live GPS").strip()
 
     sos = SOSAlert(
         patient_id=patient.id if patient else payload.patient_id,
@@ -967,8 +1014,8 @@ def trigger_sos(payload: SOSCreate, db: Session = Depends(get_db)):
         ),
         lat=payload.lat,
         lng=payload.lng,
-        location_label=payload.location_label,
-        status="Active",
+        location_label=loc_text,
+        status="active",
         distance_km=dist,
         eta_minutes=eta,
     )
@@ -987,8 +1034,12 @@ def accept_sos_alert(sos_id: int, payload: SOSAcceptRequest, db: Session = Depen
 
     updated = (
         db.query(SOSAlert)
-        .filter(SOSAlert.id == sos_id, SOSAlert.status == "Active", SOSAlert.driver_id.is_(None))
-        .update({"status": "Dispatched", "driver_id": driver.id}, synchronize_session=False)
+        .filter(
+            SOSAlert.id == sos_id,
+            func.lower(SOSAlert.status) == "active",
+            SOSAlert.driver_id.is_(None),
+        )
+        .update({"status": "accepted", "driver_id": driver.id}, synchronize_session=False)
     )
     if updated == 0:
         existing = db.query(SOSAlert).filter(SOSAlert.id == sos_id).first()
@@ -1016,14 +1067,15 @@ def update_sos_alert(sos_id: int, payload: SOSActionUpdate, db: Session = Depend
     sos.driver_id = payload.driver_id
 
     driver = db.query(AmbulanceDriver).filter(AmbulanceDriver.id == payload.driver_id).first()
+    norm_status = payload.status.lower()
     if driver:
-        if payload.status == "Dispatched":
+        if norm_status in ("accepted", "dispatched"):
             driver.duty_status = "En Route"
             sos.eta_minutes = max(3, sos.eta_minutes - 2)
-        elif payload.status == "Arrived":
+        elif norm_status == "arrived":
             driver.duty_status = "Busy"
             sos.eta_minutes = 0
-        elif payload.status == "Resolved":
+        elif norm_status == "resolved":
             driver.duty_status = "Available"
             sos.eta_minutes = 0
 

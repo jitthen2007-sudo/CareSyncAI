@@ -76,6 +76,8 @@ export function DoctorDashboard({
   );
   const [sendingRx, setSendingRx] = useState(false);
   const [rxFeedback, setRxFeedback] = useState("");
+  const [acceptingApptId, setAcceptingApptId] = useState<number | null>(null);
+  const [queueError, setQueueError] = useState("");
 
   useEffect(() => {
     if (!inCall) {
@@ -90,6 +92,23 @@ export function DoctorDashboard({
     if (!currentDoctor) return;
     await api.updateDoctorStatus(currentDoctor.id, status);
     await onRefresh();
+  }
+
+  async function handleAcceptAppointment(appt: Appointment) {
+    if (!currentDoctor) return;
+    setAcceptingApptId(appt.id);
+    setQueueError("");
+    try {
+      await api.acceptAppointment(appt.id, currentDoctor.id);
+      setActiveApptId(appt.id);
+      await onRefresh();
+    } catch (err) {
+      setQueueError(
+        err instanceof Error ? err.message : "Failed to accept appointment."
+      );
+    } finally {
+      setAcceptingApptId(null);
+    }
   }
 
   async function handleAddSlot(e: React.FormEvent) {
@@ -271,40 +290,81 @@ export function DoctorDashboard({
               </span>
             </div>
 
+            {queueError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-[#DC2626]">
+                {queueError}
+              </div>
+            )}
+
             {doctorQueue.length === 0 ? (
               <p className="text-sm text-[#334155] p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                No patients queued for {currentDoctor?.name}. Select Dr. Ananya Rao or book a slot from Patient view.
+                No patients queued for {currentDoctor?.name} yet. When a patient books a slot at {currentDoctor?.hospital_name}, it will appear here automatically within 3 seconds.
               </p>
             ) : (
               <div className="space-y-3">
                 {doctorQueue.map((appt) => {
                   const isSelected = activeAppt?.id === appt.id;
+                  const normStatus = appt.status.toLowerCase();
+                  const isPending = normStatus === "pending" || normStatus === "scheduled";
+                  const isAccepted = normStatus === "accepted" || normStatus === "in-progress";
                   return (
-                    <button
+                    <div
                       key={appt.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setActiveApptId(appt.id)}
-                      className={`w-full text-left rounded-xl border p-4 space-y-2.5 transition-all ${
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") setActiveApptId(appt.id);
+                      }}
+                      className={`w-full text-left rounded-xl border p-4 space-y-2.5 transition-all cursor-pointer ${
                         isSelected
                           ? "bg-teal-50/40 border-[#0D9488] ring-1 ring-[#0D9488]"
                           : "bg-[#F8FAFC] border-[#E2E8F0] hover:border-slate-300"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-sm text-[#0F172A]">
                             {appt.patient_name}
                           </span>
-                          <span className="text-sm text-[#334155] ml-2">
+                          <span className="text-sm text-[#334155]">
                             {appt.patient_age}Y · {appt.patient_gender}
                           </span>
+                          {appt.patient_blood_group && (
+                            <span className="px-2 py-0.5 rounded bg-red-50 border border-red-200 text-[#DC2626] text-[11px] font-bold">
+                              {appt.patient_blood_group}
+                            </span>
+                          )}
                         </div>
-                        <span className="text-xs font-bold text-[#0D9488] tabular-nums">
-                          {appt.slot_time}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold uppercase ${
+                              isPending
+                                ? "bg-amber-100 text-amber-800 border border-amber-300"
+                                : isAccepted
+                                ? "bg-emerald-100 text-[#0F766E] border border-emerald-300"
+                                : "bg-slate-200 text-[#334155]"
+                            }`}
+                          >
+                            {isPending ? "Pending" : isAccepted ? "Accepted" : appt.status}
+                          </span>
+                          <span className="text-xs font-bold text-[#0D9488] tabular-nums">
+                            {appt.slot_time}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap gap-1.5 text-xs">
+                        {appt.preferred_language && (
+                          <span className="px-2 py-0.5 rounded bg-sky-50 border border-sky-200 text-[#0284C7] font-bold">
+                            Speaks: {appt.preferred_language}
+                          </span>
+                        )}
+                        {appt.specialist_required && (
+                          <span className="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-[#0D9488] font-semibold">
+                            {appt.specialist_required}
+                          </span>
+                        )}
                         <span className="px-2 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#334155] tabular-nums">
                           ABHA: {appt.patient_abha_id}
                         </span>
@@ -330,7 +390,41 @@ export function DoctorDashboard({
                         </div>
                         <p className="text-[#334155] leading-relaxed">{appt.ai_pre_visit_brief}</p>
                       </div>
-                    </button>
+
+                      {isPending && (
+                        <button
+                          type="button"
+                          disabled={acceptingApptId === appt.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAcceptAppointment(appt);
+                          }}
+                          className="w-full py-2.5 px-4 rounded-xl bg-[#10B981] hover:bg-emerald-600 disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>
+                            {acceptingApptId === appt.id
+                              ? "Accepting Consultation..."
+                              : "Accept & Start Consultation"}
+                          </span>
+                        </button>
+                      )}
+
+                      {isAccepted && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveApptId(appt.id);
+                            onJoinVideoCall(appt);
+                          }}
+                          className="w-full py-2.5 px-4 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm"
+                        >
+                          <Video className="w-4 h-4" />
+                          <span>Join Live Video Call</span>
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -462,15 +556,33 @@ export function DoctorDashboard({
 
                 {!inCall ? (
                   <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={!activeAppt}
-                      onClick={() => activeAppt && onJoinVideoCall(activeAppt)}
-                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 text-white text-xs font-bold shadow"
-                    >
-                      <Video className="w-4 h-4" />
-                      <span>Join Live Video Call (PeerJS)</span>
-                    </button>
+                    {activeAppt &&
+                    (activeAppt.status.toLowerCase() === "pending" ||
+                      activeAppt.status === "Scheduled") ? (
+                      <button
+                        type="button"
+                        disabled={acceptingApptId === activeAppt.id}
+                        onClick={() => handleAcceptAppointment(activeAppt)}
+                        className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 disabled:opacity-50 text-white text-xs font-extrabold shadow"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>
+                          {acceptingApptId === activeAppt.id
+                            ? "Accepting..."
+                            : "Accept & Start Consultation"}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!activeAppt}
+                        onClick={() => activeAppt && onJoinVideoCall(activeAppt)}
+                        className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 text-white text-xs font-bold shadow"
+                      >
+                        <Video className="w-4 h-4" />
+                        <span>Join Live Video Call (PeerJS)</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={!activeAppt}
