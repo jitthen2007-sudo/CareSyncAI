@@ -1,0 +1,188 @@
+import type {
+  AIReportExplanation,
+  AISymptomResponse,
+  AmbulanceDriver,
+  Appointment,
+  BloodRequest,
+  BloodStock,
+  Doctor,
+  DonationCamp,
+  InsuranceScheme,
+  MedicalReport,
+  MedicationReminder,
+  Medicine,
+  Patient,
+  PharmacyOrder,
+  Prescription,
+  PrescriptionItem,
+  SOSAlert,
+} from "./types";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options?.headers || {}),
+    },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.detail || `API Error ${res.status}`);
+  }
+  return res.json();
+}
+
+export const api = {
+  getPatient: (id = 1) => request<Patient>(`/api/patients/${id}`),
+  getReminders: (patientId = 1) => request<MedicationReminder[]>(`/api/patients/${patientId}/reminders`),
+  toggleReminder: (reminderId: number) =>
+    request<MedicationReminder>(`/api/reminders/${reminderId}/toggle`, { method: "PATCH" }),
+
+  getPrescriptions: (patientId = 1) => request<Prescription[]>(`/api/patients/${patientId}/prescriptions`),
+  getReports: (patientId = 1) => request<MedicalReport[]>(`/api/patients/${patientId}/reports`),
+
+  getDoctors: (params?: Record<string, string>) => {
+    const qs = params ? new URLSearchParams(params).toString() : "";
+    return request<Doctor[]>(`/api/doctors${qs ? `?${qs}` : ""}`);
+  },
+  updateDoctorStatus: (doctorId: number, availability_status: Doctor["availability_status"]) =>
+    request<Doctor>(`/api/doctors/${doctorId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ availability_status }),
+    }),
+  addDoctorSlot: (doctorId: number, date: string, time: string) =>
+    request<Doctor>(`/api/doctors/${doctorId}/slots`, {
+      method: "POST",
+      body: JSON.stringify({ date, time }),
+    }),
+
+  getAppointments: (params?: { patient_id?: number; doctor_id?: number }) => {
+    const search = new URLSearchParams();
+    if (params?.patient_id) search.set("patient_id", String(params.patient_id));
+    if (params?.doctor_id) search.set("doctor_id", String(params.doctor_id));
+    const qs = search.toString();
+    return request<Appointment[]>(`/api/appointments${qs ? `?${qs}` : ""}`);
+  },
+  createAppointment: (payload: {
+    patient_id: number;
+    doctor_id: number;
+    slot_id?: string;
+    slot_date: string;
+    slot_time: string;
+    consultation_type: string;
+    symptoms_summary: string;
+  }) =>
+    request<Appointment>("/api/appointments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateAppointmentStatus: (id: number, status: Appointment["status"]) =>
+    request<Appointment>(`/api/appointments/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }),
+
+  createPrescription: (payload: {
+    appointment_id?: number | null;
+    patient_id: number;
+    doctor_id: number;
+    diagnosis: string;
+    items: PrescriptionItem[];
+    notes: string;
+  }) =>
+    request<Prescription>("/api/prescriptions", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getDrivers: () => request<AmbulanceDriver[]>("/api/ambulance/drivers"),
+  updateDriverStatus: (driverId: number, duty_status: AmbulanceDriver["duty_status"]) =>
+    request<AmbulanceDriver>(`/api/ambulance/drivers/${driverId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ duty_status }),
+    }),
+
+  getSOSAlerts: () => request<SOSAlert[]>("/api/sos"),
+  triggerSOS: (payload: { patient_id: number; lat: number; lng: number; location_label: string }) =>
+    request<SOSAlert>("/api/sos", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateSOSStatus: (sosId: number, payload: { driver_id: number; status: SOSAlert["status"] }) =>
+    request<SOSAlert>(`/api/sos/${sosId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  getMedicines: (params?: { category?: string; search?: string }) => {
+    const search = new URLSearchParams();
+    if (params?.category) search.set("category", params.category);
+    if (params?.search) search.set("search", params.search);
+    const qs = search.toString();
+    return request<Medicine[]>(`/api/pharmacy/medicines${qs ? `?${qs}` : ""}`);
+  },
+  getOrders: (patientId = 1) => request<PharmacyOrder[]>(`/api/pharmacy/orders?patient_id=${patientId}`),
+  createOrder: (payload: {
+    patient_id: number;
+    prescription_id?: number | null;
+    items: { medicine_id: number; name: string; qty: number; price_inr: number }[];
+    delivery_address: string;
+  }) =>
+    request<PharmacyOrder>("/api/pharmacy/orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getBloodStock: () => request<BloodStock[]>("/api/blood-bank/stock"),
+  getBloodRequests: () => request<BloodRequest[]>("/api/blood-bank/requests"),
+  createBloodRequest: (payload: {
+    blood_group: string;
+    units_needed: number;
+    hospital_name: string;
+    requester_phone: string;
+    urgency: string;
+  }) =>
+    request<BloodRequest>("/api/blood-bank/requests", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getDonationCamps: () => request<DonationCamp[]>("/api/blood-bank/camps"),
+  toggleCampRegistration: (campId: number) =>
+    request<DonationCamp>(`/api/blood-bank/camps/${campId}/register`, { method: "POST" }),
+
+  getInsuranceSchemes: (params?: { provider_type?: string; search?: string }) => {
+    const search = new URLSearchParams();
+    if (params?.provider_type) search.set("provider_type", params.provider_type);
+    if (params?.search) search.set("search", params.search);
+    const qs = search.toString();
+    return request<InsuranceScheme[]>(`/api/insurance/schemes${qs ? `?${qs}` : ""}`);
+  },
+
+  analyzeSymptoms: (text: string, patient_id = 1) =>
+    request<AISymptomResponse>("/api/ai/symptoms", {
+      method: "POST",
+      body: JSON.stringify({ text, patient_id }),
+    }),
+  explainReport: (report_text: string, report_id?: number) =>
+    request<AIReportExplanation>("/api/ai/explain-report", {
+      method: "POST",
+      body: JSON.stringify({ report_text, report_id }),
+    }),
+  explainReportFile: async (file: File): Promise<AIReportExplanation> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${API_BASE}/api/ai/explain-report-file`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.detail || `Upload failed (${res.status})`);
+    }
+    return res.json();
+  },
+};
